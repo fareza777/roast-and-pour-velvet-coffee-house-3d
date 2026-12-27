@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Local secrets & signing keystores (NEVER commit release keystores)
+*.jks
+*.keystore
+keystore.properties
+local.properties
+.env
+.env.*
+
+# Android build artifacts (binaries published via GitHub Releases)
+releases/
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/captures/
+android/local.properties
+
+# Blender scratch & raw intermediate files
+blender/raw/
+blender/*.blend1
+*.blend1
+*.tmp
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

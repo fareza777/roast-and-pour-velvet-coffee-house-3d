@@ -1,0 +1,1389 @@
+/* ==========================================================================
+   Roast & Pour: Velvet Coffee House 3D — Flagship Custom Nano Banana 3 GUI
+   Default Light Mode (Sunlit Japanese-Nordic Hinoki & Ceramic) + Cozy Dark Mode
+   Strict Android Safe-Area Insets & Justified Editorial Typography (F7 Standard)
+   ========================================================================== */
+
+:root {
+  --ad-banner-height: 54px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Sunlit Japanese-Nordic Light Mode Palette */
+  --bg-page: #f6efe6;
+  --surface-ceramic: #faf5ec;
+  --surface-card: #fffaf1;
+  --surface-kraft: #e9d7bc;
+  --ink-primary: #2d1f16;
+  --ink-secondary: #685242;
+  --ink-muted: #8b7362;
+  --brass-gold: #c9963a;
+  --brass-bright: #e4b85e;
+  --brass-dark: #8c601c;
+  --matcha-deep: #2c6233;
+  --matcha-vivid: #488e43;
+  --crema-amber: #b86f28;
+  --border-brass: rgba(185, 138, 56, 0.45);
+  --shadow-soft: 0 8px 24px rgba(45, 31, 22, 0.14);
+  --glass-hud: rgba(250, 245, 236, 0.86);
+
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+html[data-theme='dark'] {
+  /* Cozy Rainy Evening Coffee Bar Dark Mode Palette */
+  --bg-page: #181310;
+  --surface-ceramic: #251e19;
+  --surface-card: #2e251f;
+  --surface-kraft: #382c23;
+  --ink-primary: #f6ead9;
+  --ink-secondary: #cfb9a2;
+  --ink-muted: #9e8772;
+  --brass-gold: #dfa84a;
+  --brass-bright: #f4c872;
+  --brass-dark: #a67422;
+  --matcha-deep: #3d7d45;
+  --matcha-vivid: #60b458;
+  --border-brass: rgba(223, 168, 74, 0.42);
+  --shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --glass-hud: rgba(34, 26, 21, 0.88);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-page);
+  color: var(--ink-primary);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Fullscreen 3D WebGL2 Canvas */
+#scene-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  touch-action: none;
+}
+
+#scene-root canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Main HUD Overlay */
+#app-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-top: calc(var(--safe-top) + 8px);
+  transition: opacity 0.4s ease;
+}
+
+#app-hud.hud-hidden {
+  opacity: 0;
+}
+
+/* ==========================================================================
+   TOP CERAMIC & BRASS STATUS BAR
+   ========================================================================== */
+.top-hud {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  pointer-events: auto;
+}
+
+.hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 15px;
+  background: var(--glass-hud);
+  border: 1.5px solid var(--border-brass);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.hud-coins {
+  min-width: 88px;
+}
+
+.hud-coin-icon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+}
+
+.hud-coin-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.hud-num {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+}
+
+.hud-sub {
+  font-size: 10px;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.hud-venue-pill {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.hud-mini-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.hud-venue-stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hud-venue-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-primary);
+}
+
+.xp-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(140, 102, 46, 0.22);
+  overflow: hidden;
+}
+
+.xp-bar-fill {
+  height: 100%;
+  width: 12%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--matcha-deep), var(--brass-bright));
+  transition: width 0.35s ease;
+}
+
+.hud-lv {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--brass-dark);
+  background: rgba(228, 184, 94, 0.28);
+  padding: 2px 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+html[data-theme='dark'] .hud-lv {
+  color: var(--brass-bright);
+}
+
+.hud-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-brass);
+  background: var(--glass-hud);
+  color: var(--ink-primary);
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+
+.hud-icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* ==========================================================================
+   ORDER TICKET (NANO BANANA LINEN TICKET WITH BRASS CLIP) & FLOW METER
+   ========================================================================== */
+.bar-context-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 8px 10px 0;
+  margin-bottom: auto;
+  gap: 8px;
+}
+
+.order-ticket {
+  pointer-events: auto;
+  position: relative;
+  width: 174px;
+  min-height: 108px;
+  padding: 22px 12px 10px;
+  background-image: url('/assets/gui/ticket_order.png');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 8px 16px rgba(45, 31, 22, 0.2));
+  color: #2d1f16; /* Always crisp dark roast ink on cream linen ticket */
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.order-ticket.pop {
+  animation: ticketPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ticketPop {
+  0% { transform: scale(0.86) translateY(-10px); opacity: 0.4; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.order-ticket-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-drink-img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 5px rgba(45, 31, 22, 0.16));
+}
+
+.order-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.order-tag-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.order-chip {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 1.5px 5px;
+  border-radius: 6px;
+  background: rgba(185, 138, 56, 0.2);
+  color: #6b4310;
+}
+
+.order-chip.iced {
+  background: rgba(66, 148, 178, 0.2);
+  color: #1f5c73;
+}
+
+.order-chip.roast {
+  background: rgba(68, 42, 24, 0.12);
+  color: #4a2d18;
+}
+
+.order-name {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.18;
+  color: #2b1d14;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.order-reward-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #8a5713;
+}
+
+.tiny-coin {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.shift-pip {
+  margin-left: auto;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #7c6555;
+}
+
+/* Flow Multiplier & VIP Morning Rush */
+.flow-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.flow-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: var(--glass-hud);
+  border: 1.5px solid var(--border-brass);
+  box-shadow: var(--shadow-soft);
+  min-width: 78px;
+}
+
+.flow-badge.golden {
+  border-color: #f3c152;
+  background: linear-gradient(145deg, #fff5d6, #f0cf80);
+  color: #3a2208;
+  box-shadow: 0 0 18px rgba(243, 193, 82, 0.65);
+}
+
+.flow-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  opacity: 0.78;
+}
+
+.flow-badge strong {
+  font-family: Georgia, serif;
+  font-size: 20px;
+  line-height: 1.05;
+}
+
+.flow-dots {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.flow-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(140, 102, 46, 0.25);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.flow-dots span.lit {
+  background: #d99726;
+  transform: scale(1.15);
+}
+
+.vip-pill-btn {
+  border: none;
+  background-image: url('/assets/gui/btn_matcha.png');
+  background-size: 100% 100%;
+  background-color: transparent;
+  color: #f8f2e4;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 8px 14px;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.22));
+  transition: transform 0.12s ease;
+}
+
+.vip-pill-btn.active {
+  background-image: url('/assets/gui/btn_brass.png');
+  color: #2f1b08;
+}
+
+.vip-pill-btn:active {
+  transform: scale(0.94);
+}
+
+/* ==========================================================================
+   FLOATING NANO BANANA HAND-LETTERED CALLOUTS & BRASS PRESSURE GAUGE
+   ========================================================================== */
+.callout-stage {
+  position: fixed;
+  top: 23%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.callout-banner-img {
+  width: min(260px, 72vw);
+  height: auto;
+  filter: drop-shadow(0 8px 18px rgba(35, 22, 10, 0.38));
+  animation: bannerBurst 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bannerBurst {
+  0% { opacity: 0; transform: scale(0.55) translateY(18px); }
+  18% { opacity: 1; transform: scale(1.06) translateY(-4px); }
+  28% { transform: scale(1.0) translateY(0); }
+  78% { opacity: 1; transform: scale(1.0) translateY(-4px); }
+  100% { opacity: 0; transform: scale(0.92) translateY(-22px); }
+}
+
+.float-numbers-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  pointer-events: none;
+}
+
+.float-coin-tag {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #fff6df, #e8be63);
+  border: 1.5px solid #9e6b1d;
+  color: #362009;
+  font-family: Georgia, serif;
+  font-weight: 800;
+  font-size: 18px;
+  box-shadow: 0 6px 16px rgba(45, 31, 22, 0.3);
+  animation: floatCoinUp 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.float-coin-tag img {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes floatCoinUp {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.75); }
+  20% { opacity: 1; transform: translate(-50%, -18px) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -95px) scale(0.95); }
+}
+
+/* Nano Banana Brushed-Brass Espresso Pressure Gauge — safely positioned below VIP Rush pill */
+.pressure-gauge-wrap {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--safe-bottom) + var(--ad-banner-height) + 206px);
+  width: 108px;
+  height: 108px;
+  z-index: 16;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 18px rgba(35, 22, 10, 0.34));
+  animation: gaugePop 0.25s ease-out;
+}
+
+@keyframes gaugePop {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.pressure-gauge-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pressure-needle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 36px;
+  margin-left: -2px;
+  margin-top: -32px;
+  background: linear-gradient(180deg, #b83222 0%, #2c1e16 80%);
+  border-radius: 3px 3px 2px 2px;
+  transform-origin: 50% 32px;
+  transform: rotate(-135deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+.pressure-needle::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f5d285, #8a5c18);
+}
+
+.pressure-readout {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  color: #362212;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   BOTTOM TACTILE BARISTA CONTROL ZONE & SAFE-AREA NAVIGATION DOCK
+   ========================================================================== */
+.bottom-dock {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px calc(var(--safe-bottom) + 4px);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(246, 239, 230, 0.72) 48%, var(--bg-page) 100%);
+}
+
+html[data-theme='dark'] .bottom-dock {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(24, 19, 16, 0.78) 48%, var(--bg-page) 100%);
+}
+
+.stage-steps {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  max-width: 420px;
+  justify-content: center;
+}
+
+.step-dot {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 4px;
+  border-radius: 10px;
+  background: var(--glass-hud);
+  border: 1px solid var(--border-brass);
+  color: var(--ink-muted);
+  transition: all 0.2s ease;
+}
+
+.step-dot.active {
+  background: linear-gradient(135deg, #f1cf7f, #cf9839);
+  color: #2d1b07;
+  border-color: #9e6b1d;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(176, 122, 36, 0.35);
+}
+
+.step-dot.done {
+  background: rgba(58, 130, 62, 0.18);
+  border-color: rgba(58, 130, 62, 0.45);
+  color: var(--matcha-deep);
+}
+
+html[data-theme='dark'] .step-dot.done {
+  color: #82d478;
+}
+
+.action-bar-wrap {
+  width: 100%;
+  max-width: 410px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-meter-track {
+  position: relative;
+  width: 100%;
+  height: 11px;
+  border-radius: 99px;
+  background: rgba(45, 31, 22, 0.18);
+  border: 1px solid var(--border-brass);
+  overflow: hidden;
+}
+
+html[data-theme='dark'] .stage-meter-track {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.stage-sweet-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 68%;
+  width: 18%;
+  background: rgba(66, 168, 72, 0.45);
+  border-left: 2px solid #f4ca64;
+  border-right: 2px solid #f4ca64;
+  z-index: 2;
+}
+
+.stage-meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #b86f28, #e6b44e, #5ca84f);
+  transition: width 0.04s linear;
+}
+
+/* Primary 1-Finger Hold Button styled with Nano Banana Custom Pill Art */
+.barista-action-btn {
+  width: 100%;
+  min-height: 62px;
+  border: none;
+  background-color: transparent;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 8px 20px;
+  filter: drop-shadow(0 8px 16px rgba(45, 31, 22, 0.28));
+  transition: transform 0.09s ease;
+  touch-action: none;
+}
+
+.barista-action-btn.style-brass {
+  background-image: url('/assets/gui/btn_brass.png');
+  color: #2e1a07;
+}
+
+.barista-action-btn.style-ceramic {
+  background-image: url('/assets/gui/btn_ceramic.png');
+  color: #2d1f16;
+}
+
+.barista-action-btn.style-matcha {
+  background-image: url('/assets/gui/btn_matcha.png');
+  color: #f8f2e4;
+}
+
+.barista-action-btn.pressed,
+.barista-action-btn:active {
+  transform: scale(0.965) translateY(2px);
+}
+
+.action-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: 15.5px;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.barista-action-btn.style-matcha .action-title {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.action-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.82;
+  margin-top: 1px;
+}
+
+/* Bottom Navigation Dock */
+.nav-dock {
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 18px;
+  background: var(--glass-hud);
+  border: 1.5px solid var(--border-brass);
+  box-shadow: var(--shadow-soft);
+}
+
+.nav-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.nav-btn:active {
+  transform: scale(0.92);
+  background: rgba(201, 150, 58, 0.16);
+}
+
+.nav-btn img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.nav-btn span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.nav-badge {
+  position: absolute;
+  top: 3px;
+  right: 10px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d9462f;
+  border: 1.5px solid var(--surface-ceramic);
+}
+
+/* Safe-Area Reserved AdMob Banner Slot */
+.ad-banner-slot {
+  width: 100%;
+  height: var(--ad-banner-height);
+  min-height: var(--ad-banner-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(138, 102, 48, 0.08);
+  border: 1px dashed rgba(138, 102, 48, 0.25);
+  overflow: hidden;
+  transition: height 0.25s ease, min-height 0.25s ease, opacity 0.25s ease;
+}
+
+.ad-banner-slot.removed {
+  height: 0 !important;
+  min-height: 0 !important;
+  border: none;
+  opacity: 0;
+}
+
+.ad-slot-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   NANO BANANA CERAMIC 9-SLICE MODALS & KRAFT COFFEE-BAG PLAQUE CARDS
+   ========================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(24, 16, 11, 0.56);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 14px) 12px calc(var(--safe-bottom) + var(--ad-banner-height) + 12px);
+}
+
+.ceramic-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-ceramic);
+  border-radius: 22px;
+  /* Genuine Nano Banana Ceramic & Brass 9-slice border frame */
+  border: 22px solid transparent;
+  border-image-source: url('/assets/gui/panel_ceramic.png');
+  border-image-slice: 56 fill;
+  border-image-width: 24px;
+  box-shadow: 0 18px 46px rgba(24, 15, 8, 0.42);
+  color: #2d1f16;
+  overflow: hidden;
+}
+
+html[data-theme='dark'] .ceramic-modal {
+  border-image-source: none;
+  border: 2px solid var(--border-brass);
+  background: linear-gradient(165deg, #2b221c, #1f1814);
+  color: var(--ink-primary);
+  padding: 14px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(185, 138, 56, 0.32);
+  margin-bottom: 10px;
+}
+
+.modal-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.modal-close-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-brass);
+  background: rgba(201, 150, 58, 0.14);
+  color: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.modal-body {
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Justified Typography Rule (F7 Global Standard for Onboarding, Lore, About) */
+.justified-text {
+  text-align: justify;
+  text-justify: inter-word;
+  line-height: 1.56;
+  font-size: 13.5px;
+}
+
+/* Kraft Coffee-Bag Upgrade Plaque (Nano Banana plaque_kraft.png) */
+.kraft-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-image: url('/assets/gui/plaque_kraft.png');
+  background-size: 100% 100%;
+  color: #2d1c0e;
+  filter: drop-shadow(0 4px 8px rgba(45, 31, 22, 0.14));
+}
+
+html[data-theme='dark'] .kraft-card {
+  background-image: none;
+  background: linear-gradient(145deg, #3c2f24, #2e231b);
+  border: 1.5px solid rgba(223, 168, 74, 0.36);
+  color: var(--ink-primary);
+}
+
+.kraft-card-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.kraft-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.kraft-card-title {
+  font-family: Georgia, serif;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.kraft-card-desc {
+  font-size: 11px;
+  opacity: 0.84;
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.kraft-card-stat {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #2c6233;
+  margin-top: 3px;
+}
+
+html[data-theme='dark'] .kraft-card-stat {
+  color: #7cd478;
+}
+
+/* Custom Pill Buttons inside Modals */
+.pill-btn {
+  border: none;
+  background-color: transparent;
+  background-size: 100% 100%;
+  padding: 9px 15px;
+  font-family: Georgia, serif;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: transform 0.1s ease;
+}
+
+.pill-btn:active {
+  transform: scale(0.94);
+}
+
+.pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pill-btn.brass {
+  background-image: url('/assets/gui/btn_brass.png');
+  color: #2e1a07;
+}
+
+.pill-btn.ceramic {
+  background-image: url('/assets/gui/btn_ceramic.png');
+  color: #2d1f16;
+}
+
+.pill-btn.matcha {
+  background-image: url('/assets/gui/btn_matcha.png');
+  color: #f8f2e4;
+}
+
+.pill-btn.full {
+  width: 100%;
+  padding: 12px 18px;
+  font-size: 13.5px;
+}
+
+/* Filter Tabs for 52 Specialty Drinks Menu */
+.tab-strip {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tab-chip {
+  border: 1px solid var(--border-brass);
+  background: rgba(201, 150, 58, 0.12);
+  color: inherit;
+  border-radius: 99px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-chip.active {
+  background: linear-gradient(135deg, #eac26b, #c58d2e);
+  color: #2c1907;
+  border-color: #8f6015;
+}
+
+.drinks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.drink-tile {
+  padding: 9px;
+  border-radius: 14px;
+  background: rgba(255, 250, 242, 0.72);
+  border: 1.5px solid var(--border-brass);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+html[data-theme='dark'] .drink-tile {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.drink-tile.locked {
+  opacity: 0.52;
+  filter: grayscale(0.55);
+}
+
+.drink-tile img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+}
+
+.drink-tile-name {
+  font-family: Georgia, serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.drink-tile-meta {
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+/* Daily Rewards 7-Day Grid */
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.daily-cell {
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: rgba(201, 150, 58, 0.1);
+  border: 1.5px solid var(--border-brass);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.daily-cell.day7 {
+  grid-column: span 2;
+}
+
+.daily-cell.today {
+  border-color: #d99526;
+  background: linear-gradient(145deg, rgba(247, 217, 140, 0.45), rgba(201, 150, 58, 0.22));
+  box-shadow: 0 0 12px rgba(217, 149, 38, 0.35);
+}
+
+.daily-cell.claimed {
+  opacity: 0.55;
+}
+
+.daily-cell img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.daily-cell strong {
+  font-size: 10.5px;
+}
+
+.daily-cell span {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Settings & Toggle Rows */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(185, 138, 56, 0.1);
+  border: 1px solid var(--border-brass);
+  gap: 10px;
+}
+
+.setting-row-label {
+  display: flex;
+  flex-direction: column;
+}
+
+.setting-row-label strong {
+  font-size: 13px;
+}
+
+.setting-row-label span {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.toggle-switch {
+  width: 48px;
+  height: 26px;
+  border-radius: 99px;
+  border: 1.5px solid var(--border-brass);
+  background: rgba(100, 78, 58, 0.25);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff9ee;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.toggle-switch.on {
+  background: var(--matcha-deep);
+}
+
+.toggle-switch.on::after {
+  transform: translateX(21px);
+}
+
+.f7-about-mark {
+  width: 96px;
+  height: auto;
+  display: block;
+  margin: 4px auto 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #07060c;
+}
+
+/* Onboarding Step Cards */
+.onboarding-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 2px;
+}
+
+.onboarding-art-row {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  align-items: center;
+}
+
+.onboarding-art-row img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 10px rgba(45, 31, 22, 0.2));
+}
+
+.onboarding-actions {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   DUAL SEQUENTIAL SPLASH OVERLAY (GAME SPLASH -> OFFICIAL F7 BRAND SPLASH)
+   ========================================================================== */
+.splash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #07060c;
+  transition: opacity 0.55s ease;
+}
+
+.splash-overlay.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-pane {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.splash-pane.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.splash-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.splash-loader-box {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + 36px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(290px, 78vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(250, 245, 236, 0.88);
+  border: 1.5px solid rgba(185, 138, 56, 0.55);
+  box-shadow: 0 10px 26px rgba(35, 22, 10, 0.24);
+}
+
+.splash-loader-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(140, 102, 46, 0.22);
+  overflow: hidden;
+}
+
+.splash-loader-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #b86f28, #e4b85e, #488e43);
+  transition: width 0.2s ease;
+}
+
+.splash-loader-text {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3a2617;
+}
+
+.f7-pane {
+  background: #07060c;
+}
+
+.f7-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.f7-skip-hint {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + 22px);
+  color: rgba(242, 191, 94, 0.65);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Toasts & Web Reward Preview */
+.toast-stack {
+  position: fixed;
+  top: calc(var(--safe-top) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  width: min(320px, 86vw);
+}
+
+.toast-item {
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: #2c1e14;
+  color: #faf2e3;
+  border: 1.5px solid #e4b85e;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+  animation: toastIn 0.25s ease;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.reward-preview-toast {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(15, 10, 7, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.reward-preview-card {
+  width: min(320px, 88vw);
+  padding: 20px;
+  border-radius: 18px;
+  background: #faf5ec;
+  color: #2d1f16;
+  border: 2px solid #c9963a;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.reward-preview-bar {
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(185, 138, 56, 0.2);
+  overflow: hidden;
+}
+
+.reward-preview-bar > div {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #2c6233, #e4b85e);
+  animation: rewardLoad 1.2s linear forwards;
+}
+
+@keyframes rewardLoad {
+  to { width: 100%; }
+}

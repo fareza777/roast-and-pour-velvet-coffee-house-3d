@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#F6EFE6" />
+    <title>Roast &amp; Pour: Velvet Coffee House 3D</title>
+    <link rel="icon" type="image/png" href="./assets/gui/app_icon_512.png" />
+  </head>
+  <body>
+    <!-- Fullscreen 3D WebGL2 Canvas -->
+    <div id="scene-root" aria-label="3D Velvet Coffee House Bar Counter"></div>
+
+    <!-- Main Interactive Barista HUD Layer -->
+    <div id="app-hud" class="hud-hidden">
+      <!-- Top Ceramic & Brass Status Bar -->
+      <header class="top-hud">
+        <div class="hud-pill hud-coins" id="hud-coins-pill" title="Cafe Coins">
+          <img src="./assets/icons/gear_12.png" alt="Coins" class="hud-coin-icon" />
+          <div class="hud-coin-stack">
+            <span id="hud-coins-val" class="hud-num">45</span>
+            <span id="hud-passive-rate" class="hud-sub">+0/m passive</span>
+          </div>
+        </div>
+
+        <div class="hud-pill hud-venue-pill" id="btn-open-venues">
+          <img id="hud-venue-icon" src="./assets/icons/venue_01.png" alt="Venue" class="hud-mini-icon" />
+          <div class="hud-venue-stack">
+            <span id="hud-venue-name" class="hud-venue-title">Corner Kiosk</span>
+            <div class="xp-bar-track"><div id="hud-xp-fill" class="xp-bar-fill"></div></div>
+          </div>
+          <span id="hud-level-badge" class="hud-lv">Lv.1</span>
+        </div>
+
+        <button class="hud-icon-btn" id="btn-quick-theme" aria-label="Toggle Light/Dark Mode" title="Toggle Theme">
+          <span id="theme-glyph">☀</span>
+        </button>
+        <button class="hud-icon-btn" id="btn-open-settings" aria-label="Settings" title="Settings">
+          <span>⚙</span>
+        </button>
+      </header>
+
+      <!-- Active Order Ticket (Nano Banana Linen Card with Brass Clip) & Combo Flow Meter -->
+      <section class="bar-context-row">
+        <div class="order-ticket" id="order-ticket-card">
+          <div class="order-ticket-body">
+            <img id="order-drink-icon" src="./assets/icons/drink_01.png" alt="Order Drink" class="order-drink-img" />
+            <div class="order-meta">
+              <div class="order-tag-row">
+                <span id="order-tag-temp" class="order-chip">HOT</span>
+                <span id="order-tag-roast" class="order-chip roast">DARK</span>
+              </div>
+              <div id="order-drink-name" class="order-name">Velvet Single Espresso</div>
+              <div class="order-reward-row">
+                <img src="./assets/icons/gear_12.png" alt="" class="tiny-coin" />
+                <span id="order-price-est">14</span>
+                <span id="order-shift-count" class="shift-pip">Cup 1/5</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flow-column">
+          <div class="flow-badge" id="flow-badge">
+            <span class="flow-label">FLOW</span>
+            <strong id="flow-mult-val">1x</strong>
+            <div class="flow-dots" id="flow-dots">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <button class="vip-pill-btn" id="btn-vip-rush">
+            <span id="vip-rush-label">VIP 2x Rush</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Floating Nano Banana Artisanal Callout Banner (VELVET CREMA! / PERFECT POUR! / GOLDEN FLOW!) -->
+      <div id="callout-stage" class="callout-stage" aria-live="polite"></div>
+
+      <!-- Floating Custom Coin Bursts -->
+      <div id="float-numbers-layer" class="float-numbers-layer"></div>
+
+      <!-- Center-Right Nano Banana Brass Espresso Pressure Gauge (Shown during EXTRACT) -->
+      <div id="pressure-gauge-wrap" class="pressure-gauge-wrap hidden">
+        <img src="./assets/gui/gauge_brass.png" alt="Pressure Gauge" class="pressure-gauge-img" />
+        <div id="pressure-needle" class="pressure-needle"></div>
+        <div class="pressure-readout"><span id="pressure-bar-num">0.0</span> bar</div>
+      </div>
+
+      <!-- Bottom 1-Finger Tactile Barista Control Zone + Safe Navigation Dock -->
+      <footer class="bottom-dock">
+        <!-- 4-Step Tactile Progress Breadcrumb -->
+        <div class="stage-steps" id="stage-steps">
+          <span class="step-dot active" data-step="grind">1. Grind</span>
+          <span class="step-dot" data-step="extract">2. Extract</span>
+          <span class="step-dot" data-step="pour">3. Pour</span>
+          <span class="step-dot" data-step="garnish">4. Serve</span>
+        </div>
+
+        <!-- Live Stage Meter + Primary 1-Finger Hold/Tap Action Button (Nano Banana Pill) -->
+        <div class="action-bar-wrap">
+          <div class="stage-meter-track">
+            <div id="stage-sweet-zone" class="stage-sweet-zone hidden"></div>
+            <div id="stage-meter-fill" class="stage-meter-fill"></div>
+          </div>
+          <button id="btn-barista-action" class="barista-action-btn style-brass" type="button">
+            <span id="barista-action-title" class="action-title">HOLD TO GRIND BEANS</span>
+            <span id="barista-action-hint" class="action-hint">Hold anywhere on the counter or press here</span>
+          </button>
+        </div>
+
+        <!-- Bottom Navigation Bar (Bespoke Nano Banana Icons) -->
+        <nav class="nav-dock" aria-label="Cafe Management">
+          <button class="nav-btn" data-modal="upgrades" type="button">
+            <img src="./assets/icons/gear_05.png" alt="" />
+            <span>Upgrades</span>
+            <i class="nav-badge hidden" id="badge-upgrades"></i>
+          </button>
+          <button class="nav-btn" data-modal="menu" type="button">
+            <img src="./assets/icons/drink_05.png" alt="" />
+            <span>Menu 52</span>
+          </button>
+          <button class="nav-btn" data-modal="venues" type="button">
+            <img src="./assets/icons/venue_02.png" alt="" />
+            <span>Venues</span>
+            <i class="nav-badge hidden" id="badge-venues"></i>
+          </button>
+          <button class="nav-btn" data-modal="rewards" type="button">
+            <img src="./assets/icons/gear_15.png" alt="" />
+            <span>Rewards</span>
+            <i class="nav-badge hidden" id="badge-rewards"></i>
+          </button>
+          <button class="nav-btn" data-modal="settings" type="button">
+            <img src="./assets/icons/gear_12.png" alt="" />
+            <span>Studio</span>
+          </button>
+        </nav>
+
+        <!-- Safe-Area Reserved Slot for Policy-Compliant AdMob Banner (clears Android Nav Bar) -->
+        <div id="ad-banner-slot" class="ad-banner-slot" aria-hidden="true">
+          <span class="ad-slot-label">AdMob Safe Banner Area · Remove Ads ($4.99) in Studio</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Custom Nano Banana Ceramic Modal Backdrop & Sheet -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="ceramic-modal" id="ceramic-modal">
+        <div class="modal-header">
+          <h2 id="modal-title" class="modal-title">Modal</h2>
+          <button id="btn-close-modal" class="modal-close-btn" type="button" aria-label="Close">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notifications Layer -->
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <!-- Dual Sequential Splash Screen Overlay -->
+    <!-- 1st: Roast & Pour: Velvet Coffee House 3D | 2nd: Official F7 Developer Brand Splash -->
+    <div id="splash-overlay" class="splash-overlay">
+      <div id="splash-game" class="splash-pane active">
+        <img src="./assets/gui/splash_velvet_coffee.jpg" alt="Roast & Pour: Velvet Coffee House 3D" class="splash-hero-img" />
+        <div class="splash-loader-box">
+          <div class="splash-loader-track"><div id="splash-progress-fill" class="splash-loader-fill"></div></div>
+          <span id="splash-loader-text" class="splash-loader-text">Warming Brass Boilers... 0%</span>
+        </div>
+      </div>
+      <div id="splash-f7" class="splash-pane f7-pane">
+        <video
+          id="f7-splash-video"
+          class="f7-video"
+          muted
+          playsinline
+          preload="auto"
+          poster="./assets/brand/f7_splash_final_frame.png"
+        >
+          <source src="./assets/brand/f7_splash_portrait_silent.webm" type="video/webm" />
+          <source src="./assets/brand/f7_splash_portrait_silent.mp4" type="video/mp4" />
+        </video>
+        <span class="f7-skip-hint">Tap to continue</span>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

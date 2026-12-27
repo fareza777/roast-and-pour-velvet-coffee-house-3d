@@ -1,0 +1,32 @@
+{
+  "name": "roast-and-pour-velvet-coffee-house-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Roast & Pour: Velvet Coffee House 3D — Sunlit Japanese-Nordic Specialty Coffee & Tea Barista Simulation by F7 Developer",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "cap:sync": "npx cap sync android",
+    "android:debug": "npm run build && npx cap sync android && cd android && gradlew.bat assembleDebug",
+    "android:release": "npm run build && npx cap sync android && cd android && gradlew.bat assembleRelease bundleRelease"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^9.1.2",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/preferences": "^9.0.3",
+    "@capacitor/share": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@types/three": "^0.188.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2"
+  }
+}

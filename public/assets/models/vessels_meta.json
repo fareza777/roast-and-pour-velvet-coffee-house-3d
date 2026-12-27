@@ -1,0 +1,470 @@
+{
+  "vessel_01": {
+    "height": 0.0727,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0637,
+    "radiusBottom": 0.0178,
+    "radiusTop": 0.0268,
+    "isGlass": false,
+    "archetype": "demitasse"
+  },
+  "vessel_02": {
+    "height": 0.0716,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0626,
+    "radiusBottom": 0.0206,
+    "radiusTop": 0.0253,
+    "isGlass": false,
+    "archetype": "ristretto_stone"
+  },
+  "vessel_03": {
+    "height": 0.0854,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0764,
+    "radiusBottom": 0.0204,
+    "radiusTop": 0.0296,
+    "isGlass": true,
+    "archetype": "fluted_cortado"
+  },
+  "vessel_04": {
+    "height": 0.0777,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0687,
+    "radiusBottom": 0.0265,
+    "radiusTop": 0.0449,
+    "isGlass": false,
+    "archetype": "flat_white_wide"
+  },
+  "vessel_05": {
+    "height": 0.1001,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0911,
+    "radiusBottom": 0.028,
+    "radiusTop": 0.0385,
+    "isGlass": false,
+    "archetype": "velvet_latte_mug"
+  },
+  "vessel_06": {
+    "height": 0.0835,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0745,
+    "radiusBottom": 0.0216,
+    "radiusTop": 0.0391,
+    "isGlass": false,
+    "archetype": "cappuccino_tulip"
+  },
+  "vessel_07": {
+    "height": 0.1103,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1013,
+    "radiusBottom": 0.0257,
+    "radiusTop": 0.0376,
+    "isGlass": true,
+    "archetype": "double_wall_glass"
+  },
+  "vessel_08": {
+    "height": 0.1437,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1347,
+    "radiusBottom": 0.0233,
+    "radiusTop": 0.0355,
+    "isGlass": true,
+    "archetype": "tall_macchiato"
+  },
+  "vessel_09": {
+    "height": 0.0685,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0595,
+    "radiusBottom": 0.0191,
+    "radiusTop": 0.0323,
+    "isGlass": false,
+    "archetype": "finjan_qahwa"
+  },
+  "vessel_10": {
+    "height": 0.082,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.073,
+    "radiusBottom": 0.03,
+    "radiusTop": 0.0515,
+    "isGlass": false,
+    "archetype": "chawan_matcha"
+  },
+  "vessel_11": {
+    "height": 0.1366,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1276,
+    "radiusBottom": 0.0254,
+    "radiusTop": 0.0325,
+    "isGlass": true,
+    "archetype": "iced_matcha_tall"
+  },
+  "vessel_12": {
+    "height": 0.1346,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1256,
+    "radiusBottom": 0.0288,
+    "radiusTop": 0.0344,
+    "isGlass": true,
+    "archetype": "ribbed_iced"
+  },
+  "vessel_13": {
+    "height": 0.107,
+    "liquidBottom": 0.018,
+    "liquidTop": 0.098,
+    "radiusBottom": 0.0209,
+    "radiusTop": 0.0277,
+    "isGlass": true,
+    "archetype": "turkish_tulip"
+  },
+  "vessel_14": {
+    "height": 0.1027,
+    "liquidBottom": 0.0551,
+    "liquidTop": 0.0937,
+    "radiusBottom": 0.0273,
+    "radiusTop": 0.048,
+    "isGlass": true,
+    "archetype": "affogato_coupe"
+  },
+  "vessel_15": {
+    "height": 0.1315,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.1225,
+    "radiusBottom": 0.041,
+    "radiusTop": 0.0252,
+    "isGlass": true,
+    "archetype": "kyoto_decanter"
+  },
+  "vessel_16": {
+    "height": 0.1151,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.1061,
+    "radiusBottom": 0.0407,
+    "radiusTop": 0.0274,
+    "isGlass": true,
+    "archetype": "v60_server"
+  },
+  "vessel_17": {
+    "height": 0.101,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.092,
+    "radiusBottom": 0.0298,
+    "radiusTop": 0.0324,
+    "isGlass": false,
+    "archetype": "nordic_tumbler"
+  },
+  "vessel_18": {
+    "height": 0.1573,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1483,
+    "radiusBottom": 0.0243,
+    "radiusTop": 0.0286,
+    "isGlass": true,
+    "archetype": "highball_sparkle"
+  },
+  "vessel_19": {
+    "height": 0.0787,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0697,
+    "radiusBottom": 0.0202,
+    "radiusTop": 0.0302,
+    "isGlass": false,
+    "archetype": "demitasse"
+  },
+  "vessel_20": {
+    "height": 0.0772,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0682,
+    "radiusBottom": 0.02,
+    "radiusTop": 0.0245,
+    "isGlass": false,
+    "archetype": "ristretto_stone"
+  },
+  "vessel_21": {
+    "height": 0.0848,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0758,
+    "radiusBottom": 0.0198,
+    "radiusTop": 0.0288,
+    "isGlass": true,
+    "archetype": "fluted_cortado"
+  },
+  "vessel_22": {
+    "height": 0.084,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.075,
+    "radiusBottom": 0.0257,
+    "radiusTop": 0.0437,
+    "isGlass": false,
+    "archetype": "flat_white_wide"
+  },
+  "vessel_23": {
+    "height": 0.1088,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0998,
+    "radiusBottom": 0.0272,
+    "radiusTop": 0.0374,
+    "isGlass": false,
+    "archetype": "velvet_latte_mug"
+  },
+  "vessel_24": {
+    "height": 0.0905,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0815,
+    "radiusBottom": 0.0244,
+    "radiusTop": 0.0439,
+    "isGlass": false,
+    "archetype": "cappuccino_tulip"
+  },
+  "vessel_25": {
+    "height": 0.1201,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1111,
+    "radiusBottom": 0.025,
+    "radiusTop": 0.0365,
+    "isGlass": true,
+    "archetype": "double_wall_glass"
+  },
+  "vessel_26": {
+    "height": 0.1427,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1337,
+    "radiusBottom": 0.0226,
+    "radiusTop": 0.0344,
+    "isGlass": true,
+    "archetype": "tall_macchiato"
+  },
+  "vessel_27": {
+    "height": 0.074,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.065,
+    "radiusBottom": 0.0185,
+    "radiusTop": 0.0314,
+    "isGlass": false,
+    "archetype": "finjan_qahwa"
+  },
+  "vessel_28": {
+    "height": 0.0891,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0801,
+    "radiusBottom": 0.0291,
+    "radiusTop": 0.0501,
+    "isGlass": false,
+    "archetype": "chawan_matcha"
+  },
+  "vessel_29": {
+    "height": 0.1493,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1403,
+    "radiusBottom": 0.0286,
+    "radiusTop": 0.0364,
+    "isGlass": true,
+    "archetype": "iced_matcha_tall"
+  },
+  "vessel_30": {
+    "height": 0.1466,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1376,
+    "radiusBottom": 0.028,
+    "radiusTop": 0.0335,
+    "isGlass": true,
+    "archetype": "ribbed_iced"
+  },
+  "vessel_31": {
+    "height": 0.1063,
+    "liquidBottom": 0.018,
+    "liquidTop": 0.0973,
+    "radiusBottom": 0.0203,
+    "radiusTop": 0.0269,
+    "isGlass": true,
+    "archetype": "turkish_tulip"
+  },
+  "vessel_32": {
+    "height": 0.112,
+    "liquidBottom": 0.059,
+    "liquidTop": 0.103,
+    "radiusBottom": 0.0267,
+    "radiusTop": 0.0467,
+    "isGlass": true,
+    "archetype": "affogato_coupe"
+  },
+  "vessel_33": {
+    "height": 0.143,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.134,
+    "radiusBottom": 0.0399,
+    "radiusTop": 0.0245,
+    "isGlass": true,
+    "archetype": "kyoto_decanter"
+  },
+  "vessel_34": {
+    "height": 0.1257,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.1167,
+    "radiusBottom": 0.0453,
+    "radiusTop": 0.0306,
+    "isGlass": true,
+    "archetype": "v60_server"
+  },
+  "vessel_35": {
+    "height": 0.1099,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1009,
+    "radiusBottom": 0.029,
+    "radiusTop": 0.0315,
+    "isGlass": false,
+    "archetype": "nordic_tumbler"
+  },
+  "vessel_36": {
+    "height": 0.1562,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1472,
+    "radiusBottom": 0.0236,
+    "radiusTop": 0.0278,
+    "isGlass": true,
+    "archetype": "highball_sparkle"
+  },
+  "vessel_37": {
+    "height": 0.0847,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0757,
+    "radiusBottom": 0.0196,
+    "radiusTop": 0.0293,
+    "isGlass": false,
+    "archetype": "demitasse"
+  },
+  "vessel_38": {
+    "height": 0.0829,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0739,
+    "radiusBottom": 0.0193,
+    "radiusTop": 0.0237,
+    "isGlass": false,
+    "archetype": "ristretto_stone"
+  },
+  "vessel_39": {
+    "height": 0.0921,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0831,
+    "radiusBottom": 0.0223,
+    "radiusTop": 0.0323,
+    "isGlass": true,
+    "archetype": "fluted_cortado"
+  },
+  "vessel_40": {
+    "height": 0.0903,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0813,
+    "radiusBottom": 0.025,
+    "radiusTop": 0.0425,
+    "isGlass": false,
+    "archetype": "flat_white_wide"
+  },
+  "vessel_41": {
+    "height": 0.108,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.099,
+    "radiusBottom": 0.0264,
+    "radiusTop": 0.0363,
+    "isGlass": false,
+    "archetype": "velvet_latte_mug"
+  },
+  "vessel_42": {
+    "height": 0.0975,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0885,
+    "radiusBottom": 0.0237,
+    "radiusTop": 0.0427,
+    "isGlass": false,
+    "archetype": "cappuccino_tulip"
+  },
+  "vessel_43": {
+    "height": 0.1299,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1209,
+    "radiusBottom": 0.0242,
+    "radiusTop": 0.0354,
+    "isGlass": true,
+    "archetype": "double_wall_glass"
+  },
+  "vessel_44": {
+    "height": 0.155,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.146,
+    "radiusBottom": 0.0254,
+    "radiusTop": 0.0386,
+    "isGlass": true,
+    "archetype": "tall_macchiato"
+  },
+  "vessel_45": {
+    "height": 0.0795,
+    "liquidBottom": 0.019,
+    "liquidTop": 0.0705,
+    "radiusBottom": 0.018,
+    "radiusTop": 0.0305,
+    "isGlass": false,
+    "archetype": "finjan_qahwa"
+  },
+  "vessel_46": {
+    "height": 0.0885,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.0795,
+    "radiusBottom": 0.0282,
+    "radiusTop": 0.0486,
+    "isGlass": false,
+    "archetype": "chawan_matcha"
+  },
+  "vessel_47": {
+    "height": 0.1619,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1529,
+    "radiusBottom": 0.0278,
+    "radiusTop": 0.0355,
+    "isGlass": true,
+    "archetype": "iced_matcha_tall"
+  },
+  "vessel_48": {
+    "height": 0.1585,
+    "liquidBottom": 0.011,
+    "liquidTop": 0.1495,
+    "radiusBottom": 0.0272,
+    "radiusTop": 0.0325,
+    "isGlass": true,
+    "archetype": "ribbed_iced"
+  },
+  "vessel_49": {
+    "height": 0.1148,
+    "liquidBottom": 0.018,
+    "liquidTop": 0.1058,
+    "radiusBottom": 0.0227,
+    "radiusTop": 0.0301,
+    "isGlass": true,
+    "archetype": "turkish_tulip"
+  },
+  "vessel_50": {
+    "height": 0.1213,
+    "liquidBottom": 0.0629,
+    "liquidTop": 0.1123,
+    "radiusBottom": 0.026,
+    "radiusTop": 0.0455,
+    "isGlass": true,
+    "archetype": "affogato_coupe"
+  },
+  "vessel_51": {
+    "height": 0.142,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.133,
+    "radiusBottom": 0.0388,
+    "radiusTop": 0.0238,
+    "isGlass": true,
+    "archetype": "kyoto_decanter"
+  },
+  "vessel_52": {
+    "height": 0.1363,
+    "liquidBottom": 0.01,
+    "liquidTop": 0.1273,
+    "radiusBottom": 0.0441,
+    "radiusTop": 0.0298,
+    "isGlass": true,
+    "archetype": "v60_server"
+  }
+}
