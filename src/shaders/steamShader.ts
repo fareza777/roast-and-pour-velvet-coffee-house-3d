@@ -22,9 +22,9 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
       void main() {
         vUv = uv;
         vec3 pos = position;
-        float sway = sin(pos.y * 12.0 - uTime * 2.4 + position.x * 6.0) * 0.016 * uv.y;
+        float sway = sin(uv.y * 3.4 - uTime * 1.9 + position.x * 2.5) * 0.013 * uv.y;
         pos.x += sway;
-        pos.z += cos(pos.y * 9.0 - uTime * 1.9) * 0.012 * uv.y;
+        pos.z += cos(uv.y * 2.8 - uTime * 1.5) * 0.010 * uv.y;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
     `,
@@ -62,13 +62,14 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec2 uv = vUv;
-        float edgeX = smoothstep(0.0, 0.30, uv.x) * smoothstep(1.0, 0.70, uv.x);
-        float edgeY = smoothstep(0.0, 0.16, uv.y) * smoothstep(1.0, 0.25, uv.y);
-        vec2 p = vec2(uv.x * 3.0, uv.y * 2.6 - uTime * 0.72);
-        float n = fbm(p + vec2(fbm(p * 1.3 + uTime * 0.15) * 0.6, 0.0));
-        float wisps = smoothstep(0.28, 0.76, n);
-        float alpha = wisps * edgeX * edgeY * uOpacity;
-        if (alpha < 0.005) discard;
+        float edgeX = smoothstep(0.02, 0.36, uv.x) * smoothstep(0.98, 0.64, uv.x);
+        float edgeY = smoothstep(0.0, 0.22, uv.y) * smoothstep(0.96, 0.34, uv.y);
+        float radial = 1.0 - smoothstep(0.20, 0.50, length((uv - vec2(0.5, 0.44)) * vec2(1.15, 0.95)));
+        vec2 p = vec2(uv.x * 2.8, uv.y * 2.4 - uTime * 0.68);
+        float n = fbm(p + vec2(fbm(p * 1.3 + uTime * 0.14) * 0.55, 0.0));
+        float wisps = smoothstep(0.32, 0.78, n);
+        float alpha = wisps * edgeX * edgeY * radial * uOpacity;
+        if (alpha < 0.004) discard;
         gl_FragColor = vec4(uColor, alpha);
       }
     `,
@@ -140,11 +141,10 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
       }
 
       void main() {
-        // Day: Warm golden-amber sunlit garden bokeh (balanced luminance so dark oak blinds POP!)
-        vec3 daySky = mix(vec3(0.84, 0.72, 0.54), vec3(0.92, 0.85, 0.70), vUv.y);
-        // Subtle sunlit garden foliage silhouette glow in lower window
-        float gardenLeaf = smoothstep(0.38, 0.05, vUv.y) * (0.5 + 0.5 * sin(vUv.x * 16.0));
-        daySky = mix(daySky, vec3(0.56, 0.64, 0.46), gardenLeaf * 0.35);
+        // Day: Airy serene morning garden daylight outside wooden blinds (matching splash_velvet_coffee.jpg!)
+        vec3 daySky = mix(vec3(0.92, 0.90, 0.84), vec3(0.96, 0.95, 0.90), vUv.y);
+        float gardenLeaf = smoothstep(0.45, 0.05, vUv.y) * (0.5 + 0.5 * sin(vUv.x * 14.0 + 0.8));
+        daySky = mix(daySky, vec3(0.68, 0.76, 0.60), gardenLeaf * 0.42);
 
         // Night: Deep rainy twilight indigo with warm café lantern bokeh
         vec3 nightSky = mix(vec3(0.06, 0.07, 0.12), vec3(0.02, 0.03, 0.06), vUv.y);

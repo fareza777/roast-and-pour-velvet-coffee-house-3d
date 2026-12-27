@@ -212,30 +212,30 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         float capMask = smoothstep(0.78, 0.94, h + (warp - 0.5) * 0.06);
         sideCol = mix(sideCol, uFoamColor, capMask);
 
-        // Top meniscus: velvety tiger-striped espresso crema + fine micro-bubbles + sharp Botanical Latte Art
+        // Top meniscus: deep velvety hazelnut-espresso crema + fine micro-bubbles + crisp ivory Botanical Latte Art
         vec2 p = vTopUv;
         float rNorm = clamp(length(p), 0.0, 1.0);
-        float cremaBorder = smoothstep(0.58, 0.98, rNorm);
-        vec3 deepCanvas = mix(uBaseColor * 0.60, uMidColor * 0.76, 0.46);
+        float cremaBorder = smoothstep(0.56, 0.98, rNorm);
+        vec3 deepCanvas = mix(uBaseColor * 0.38, uMidColor * 0.62, 0.42);
         float tigerStripe = fbm(p * 6.5 + vec2(warp * 1.4, -warp * 0.9));
-        float microBubble = smoothstep(0.76, 0.95, hash21(floor(p * 38.0))) * 0.15;
-        vec3 cremaCanvas = mix(deepCanvas, uMidColor * 0.92, tigerStripe * 0.36 + microBubble);
-        cremaCanvas = mix(cremaCanvas, uBaseColor * 0.50, cremaBorder * 0.58);
+        float microBubble = smoothstep(0.76, 0.95, hash21(floor(p * 38.0))) * 0.14;
+        vec3 cremaCanvas = mix(deepCanvas, uMidColor * 0.78, tigerStripe * 0.38 + microBubble);
+        cremaCanvas = mix(cremaCanvas, uBaseColor * 0.34, cremaBorder * 0.62);
 
         float artMask = 0.0;
         if (uArtStyle < 0.5) {
-          artMask = rosettaMask(p, uLatteArtProgress, uWiggleAmount, uWigglePhase);
+          artMask = rosettaMask(p, max(uLatteArtProgress, uSwirl * 0.65), uWiggleAmount, uWigglePhase);
         } else if (uArtStyle < 1.5) {
-          artMask = tulipMask(p, uLatteArtProgress, uWiggleAmount);
+          artMask = tulipMask(p, max(uLatteArtProgress, uSwirl * 0.65), uWiggleAmount);
         } else if (uArtStyle < 2.5) {
-          artMask = matchaVortexMask(p, uLatteArtProgress, uTime);
+          artMask = matchaVortexMask(p, max(uLatteArtProgress, uSwirl * 0.65), uTime);
         } else {
           artMask = smoothstep(0.22, 0.76, rNorm) * (1.0 - smoothstep(0.76, 0.96, rNorm)) * uLatteArtProgress * 0.82;
         }
 
-        float impactRing = smoothstep(0.15, 0.03, abs(rNorm - fract(uTime * 1.9) * 0.62)) * uPouring * 0.48;
-        vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.985, 0.95), 0.50);
-        vec3 topCol = mix(cremaCanvas, foamInk, clamp(smoothstep(0.18, 0.62, artMask) * 0.96 + impactRing, 0.0, 1.0));
+        float impactRing = smoothstep(0.15, 0.03, abs(rNorm - fract(uTime * 1.9) * 0.62)) * uPouring * 0.44;
+        vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.988, 0.96), 0.62);
+        vec3 topCol = mix(cremaCanvas, foamInk, clamp(smoothstep(0.10, 0.46, artMask) * 0.98 + impactRing, 0.0, 1.0));
 
         // Wet glossy capillary meniscus ring right where top surface meets vessel wall
         float wetRimGlint = smoothstep(0.86, 0.99, rNorm) * 0.18;
@@ -307,14 +307,16 @@ export function createAnimatedStreamMaterial(
       varying vec3 vViewDir;
 
       void main() {
-        float flow = sin((vUv.y * 16.0 + uTime * 16.0) + sin(vUv.x * 12.56) * 0.8) * 0.5 + 0.5;
-        vec3 col = mix(uPrimaryColor, uStripeColor, smoothstep(0.32, 0.78, flow));
+        // Silky longitudinal liquid stream with organic golden crema ribbons (NO candy-cane horizontal rings!)
+        float ribbon = sin(vUv.x * 12.566 + sin(vUv.y * 5.0 + uTime * 11.0) * 1.4) * 0.5 + 0.5;
+        float surge = sin(vUv.y * 4.2 + uTime * 13.5) * 0.25 + 0.5;
+        vec3 col = mix(uPrimaryColor, uStripeColor, smoothstep(0.25, 0.88, ribbon * 0.65 + surge * 0.35) * 0.72);
         vec3 N = normalize(vNormal);
         vec3 V = normalize(vViewDir);
         vec3 L = normalize(vec3(0.6, 0.8, 0.7));
-        float spec = pow(max(0.0, dot(N, normalize(L + V))), 64.0) * 0.65;
-        float rim = pow(1.0 - max(0.0, dot(N, V)), 2.4) * 0.28;
-        gl_FragColor = vec4(col * (0.72 + max(0.0, dot(N, L)) * 0.45) + vec3(1.0, 0.95, 0.85) * (spec + rim), 1.0);
+        float spec = pow(max(0.0, dot(N, normalize(L + V))), 72.0) * 0.38;
+        float rim = pow(1.0 - max(0.0, dot(N, V)), 2.8) * 0.16;
+        gl_FragColor = vec4(col * (0.68 + max(0.0, dot(N, L)) * 0.44) + vec3(1.0, 0.94, 0.82) * (spec + rim), 1.0);
       }
     `,
   });

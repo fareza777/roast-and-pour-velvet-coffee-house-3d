@@ -423,94 +423,108 @@ def build_espresso_machine(mats):
     bpy.context.collection.objects.link(root)
     objs = [root]
 
-    # Flagship Burnished-Brass & Chocolate-Walnut Dual-Group Espresso Machine
-    # Zero coplanar faces: every fascia, backplate & cheek sits >= 6mm proud or inset cleanly!
-    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.44), (0, 0.04, 0.30), mats["brass"], bevel=0.016, parent=root))
-    # Backplate sits cleanly IN FRONT of MainBody front (-0.180): centered at -0.194 (depth 0.018 -> -0.185..-0.203, 5mm proud!)
-    objs.append(add_box("EM_RecessBackplate", (0.59, 0.018, 0.25), (0, -0.192, 0.235), mats["dark_steel"], bevel=0.004, parent=root))
-    # Upper fascia sits cleanly proud of MainBody at -0.196 (depth 0.022 -> -0.185..-0.207)
-    objs.append(add_box("EM_UpperFascia", (0.64, 0.022, 0.145), (0, -0.196, 0.445), mats["brass"], bevel=0.005, parent=root))
-    # Thick luxury walnut architectural side cheeks wrapping left & right (clear of MainBody X=±0.340)
-    objs.append(add_box("EM_SideL", (0.048, 0.45, 0.43), (-0.365, 0.03, 0.30), mats["walnut"], bevel=0.010, parent=root))
-    objs.append(add_box("EM_SideR", (0.048, 0.45, 0.43), (0.365, 0.03, 0.30), mats["walnut"], bevel=0.010, parent=root))
-    # Polished copper boiler crown dome resting cleanly atop MainBody (top = 0.520)
-    dome_prof = [(0.16, 0.0), (0.16, 0.04), (0.145, 0.085), (0.10, 0.125), (0.04, 0.145), (0.001, 0.15)]
-    dome = add_lathe("EM_CopperDome", dome_prof, (0, 0.06, 0.52), mats["copper"], segs=40, parent=root)
-    dome.scale = (1.6, 1.0, 0.85)
-    objs.append(dome)
-    objs.append(add_cyl("EM_CrownFinial", 0.022, 0.06, (0, 0.06, 0.66), mats["brass"], segs=24, parent=root))
-
+    # Flagship Boutique Italian-Japanese Satin-Brass & Matte-Walnut Espresso Machine
+    # Faithfully modeled to match splash_velvet_coffee.jpg (clean flat architectural top, NO cartoon copper dome, NO blinding mirror chrome blob!)
+    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.42), (0, 0.04, 0.295), mats["brass"], bevel=0.014, parent=root))
+    # Satin champagne brushed-brass splash-back panel (recessed slightly proud with machined corner rivets!)
+    objs.append(add_box("EM_RecessBackplate", (0.60, 0.016, 0.255), (0, -0.190, 0.232), mats["brass_warm"], bevel=0.004, parent=root))
+    for rx in (-0.282, 0.282):
+        for rz in (0.125, 0.340):
+            objs.append(add_cyl(f"EM_Rivet_{rx}_{rz}", 0.0045, 0.006, (rx, -0.200, rz), mats["chrome"], segs=12, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+    # Upper brushed satin-brass control fascia (tall clean architectural brow holding twin dials & walnut knobs!)
+    objs.append(add_box("EM_UpperFascia", (0.64, 0.022, 0.145), (0, -0.194, 0.442), mats["brass"], bevel=0.005, parent=root))
+    # Thick architectural matte-walnut side cheeks wrapping cleanly around left & right
+    objs.append(add_box("EM_SideL", (0.044, 0.455, 0.425), (-0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
+    objs.append(add_box("EM_SideR", (0.044, 0.455, 0.425), (0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
+    # Flat satin-brass top cup warmer deck + refined brushed-brass cup rail (matching splash art!)
+    objs.append(add_box("EM_TopDeck", (0.69, 0.45, 0.016), (0, 0.035, 0.516), mats["brass"], bevel=0.004, parent=root))
     for x in (-0.31, 0.31):
-        objs.append(add_cyl(f"EM_RailPost_{x}", 0.007, 0.07, (x, -0.13, 0.55), mats["chrome"], segs=16, bevel=0.001, parent=root))
-        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.007, 0.07, (x, 0.22, 0.55), mats["chrome"], segs=16, bevel=0.001, parent=root))
-    objs.append(add_cyl("EM_RailFront", 0.006, 0.63, (0, -0.13, 0.58), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailBack", 0.006, 0.63, (0, 0.22, 0.58), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+        objs.append(add_cyl(f"EM_RailPost_{x}", 0.0065, 0.058, (x, -0.14, 0.550), mats["brass"], segs=16, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.0065, 0.058, (x, 0.21, 0.550), mats["brass"], segs=16, bevel=0.001, parent=root))
+    objs.append(add_cyl("EM_RailFront", 0.0055, 0.63, (0, -0.14, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailBack", 0.0055, 0.63, (0, 0.21, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailSideL", 0.0055, 0.36, (-0.31, 0.035, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+    objs.append(add_cyl("EM_RailSideR", 0.0055, 0.36, (0.31, 0.035, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
 
-    # Base + Extended Drip Tray (deep enough to seat any cup or steaming pitcher cleanly on top!)
-    objs.append(add_box("EM_Base", (0.72, 0.58, 0.08), (0, -0.04, 0.04), mats["dark_steel"], bevel=0.008, parent=root))
-    objs.append(add_box("EM_DripTrayRim", (0.68, 0.24, 0.024), (0, -0.22, 0.092), mats["brass"], bevel=0.004, parent=root))
-    for i in range(11):
-        gx = -0.28 + i * 0.056
-        objs.append(add_box(f"EM_Grille_{i}", (0.012, 0.19, 0.006), (gx, -0.22, 0.107), mats["chrome"], bevel=0.001, parent=root))
+    # Matte black rubber feet + sleek chamfered satin-brass drip tray housing
+    for fx in (-0.30, 0.30):
+        for fy in (-0.28, 0.20):
+            objs.append(add_cyl(f"EM_Foot_{fx}_{fy}", 0.022, 0.018, (fx, fy, 0.009), mats["dark_steel"], segs=18, bevel=0.002, parent=root))
+    objs.append(add_box("EM_Base", (0.71, 0.58, 0.072), (0, -0.04, 0.052), mats["brass"], bevel=0.008, parent=root))
+    objs.append(add_box("EM_DripTrayRecess", (0.64, 0.21, 0.016), (0, -0.22, 0.094), mats["dark_steel"], bevel=0.003, parent=root))
+    objs.append(add_box("EM_DripTrayRim", (0.68, 0.24, 0.016), (0, -0.22, 0.096), mats["brass"], bevel=0.003, parent=root))
+    for i in range(13):
+        gx = -0.29 + i * 0.0483
+        objs.append(add_box(f"EM_Grille_{i}", (0.011, 0.19, 0.005), (gx, -0.22, 0.1075), mats["chrome"], bevel=0.001, parent=root))
 
-    # Raised commercial group head clearance (spouts at z=0.326 -> 21.6 cm clear above grille for tall latte glasses!)
+    # Refined satin-brass & stainless group heads (cleanly BELOW the twin upper fascia gauges — ZERO overlap!)
     for idx, gx in enumerate((-0.17, 0.17)):
-        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.068, 0.085, (gx, -0.22, 0.415), mats["chrome"], segs=32, parent=root))
-        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.080, 0.024, (gx, -0.22, 0.460), mats["brass"], segs=32, parent=root))
+        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.062, 0.022, (gx, -0.22, 0.410), mats["brass"], segs=36, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.054, 0.062, (gx, -0.22, 0.372), mats["brass_warm"], segs=36, bevel=0.003, parent=root))
         pf_root = bpy.data.objects.new(f"Portafilter_{idx}", None)
-        pf_root.location = (gx, -0.22, 0.362)
+        pf_root.location = (gx, -0.22, 0.336)
         pf_root.parent = root
         bpy.context.collection.objects.link(pf_root)
         objs.append(pf_root)
-        objs.append(add_cyl(f"PF_Basket_{idx}", 0.054, 0.050, (0, 0, 0), mats["brass"], segs=28, parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.0085, 0.032, (-0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(-18), 0), parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.0085, 0.032, (0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(18), 0), parent=pf_root))
-        handle_prof = [(0.008, 0.0), (0.012, 0.04), (0.015, 0.11), (0.020, 0.17), (0.016, 0.19), (0.001, 0.195)]
-        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.052, 0.0), mats["walnut"], segs=24, parent=pf_root)
-        h_obj.rotation_euler = (math.radians(96), 0, math.radians(12 if idx == 0 else -12))
+        objs.append(add_cyl(f"PF_Basket_{idx}", 0.048, 0.042, (0, 0, 0), mats["brass"], segs=32, bevel=0.003, parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.0075, 0.030, (-0.015, 0, -0.033), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(-16), 0), parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.0075, 0.030, (0.015, 0, -0.033), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(16), 0), parent=pf_root))
+        handle_prof = [(0.008, 0.0), (0.011, 0.04), (0.014, 0.11), (0.018, 0.17), (0.015, 0.19), (0.001, 0.194)]
+        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.048, 0.0), mats["walnut"], segs=24, parent=pf_root)
+        h_obj.rotation_euler = (math.radians(96), 0, math.radians(14 if idx == 0 else -14))
         objs.append(h_obj)
 
+    # Machined toggle switches & tactile buttons neatly centered between twin gauges (matching splash art!)
+    for sx in (-0.026, 0.026):
+        objs.append(add_cyl(f"EM_SwitchBezel_{sx}", 0.009, 0.008, (sx, -0.207, 0.436), mats["chrome"], segs=18, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"EM_SwitchCap_{sx}", 0.0055, 0.012, (sx, -0.213, 0.436), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+
     lever_pivot = bpy.data.objects.new("EspressoLeverPivot", None)
-    lever_pivot.location = (0.0, -0.215, 0.475)
+    lever_pivot.location = (0.0, -0.212, 0.494)
     lever_pivot.parent = root
     bpy.context.collection.objects.link(lever_pivot)
     objs.append(lever_pivot)
-    objs.append(add_cyl("LeverHub", 0.036, 0.055, (0, 0, 0), mats["brass"], segs=24, rot=(0, math.radians(90), 0), parent=lever_pivot))
-    objs.append(add_cyl("LeverArm", 0.010, 0.24, (0, -0.09, 0.09), mats["chrome"], segs=18, bevel=0.002, rot=(math.radians(45), 0, 0), parent=lever_pivot))
-    objs.append(add_cyl("LeverKnob", 0.024, 0.085, (0, -0.175, 0.175), mats["walnut"], segs=24, bevel=0.008, rot=(math.radians(45), 0, 0), parent=lever_pivot))
+    objs.append(add_cyl("LeverHub", 0.024, 0.040, (0, 0, 0), mats["brass"], segs=24, rot=(0, math.radians(90), 0), parent=lever_pivot))
+    objs.append(add_cyl("LeverArm", 0.0075, 0.18, (0, -0.068, 0.068), mats["chrome"], segs=18, bevel=0.002, rot=(math.radians(45), 0, 0), parent=lever_pivot))
+    objs.append(add_cyl("LeverKnob", 0.018, 0.064, (0, -0.132, 0.132), mats["walnut"], segs=24, bevel=0.006, rot=(math.radians(45), 0, 0), parent=lever_pivot))
 
-    # Gauges with hollow brass bezel + recessed dial + centered needle pivot (ZERO z-fighting!)
-    for idx, gx in enumerate((-0.26, 0.26)):
-        bezel_p = [(0.036, 0.0), (0.044, 0.0), (0.044, 0.024), (0.037, 0.024), (0.036, 0.005)]
-        b_obj = add_lathe(f"GaugeBezel_{idx}", bezel_p, (gx, -0.207, 0.450), mats["brass"], segs=36, parent=root)
+    # Crisp dual analog pressure gauges symmetrically framed on upper fascia ABOVE the group heads (ZERO occlusion!)
+    for idx, gx in enumerate((-0.115, 0.115)):
+        bezel_p = [(0.032, 0.0), (0.040, 0.0), (0.040, 0.022), (0.033, 0.022), (0.032, 0.005)]
+        b_obj = add_lathe(f"GaugeBezel_{idx}", bezel_p, (gx, -0.205, 0.458), mats["brass"], segs=36, parent=root)
         b_obj.rotation_euler = (math.radians(90), 0, 0)
         objs.append(b_obj)
-        objs.append(add_cyl(f"GaugeFace_{idx}", 0.036, 0.004, (gx, -0.213, 0.450), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"GaugeFace_{idx}", 0.032, 0.004, (gx, -0.211, 0.458), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
         needle_piv = bpy.data.objects.new(f"GaugeNeedle_{idx}", None)
-        needle_piv.location = (gx, -0.223, 0.450)
+        needle_piv.location = (gx, -0.221, 0.458)
         needle_piv.parent = root
         bpy.context.collection.objects.link(needle_piv)
         objs.append(needle_piv)
-        objs.append(add_box(f"GaugeNeedleBar_{idx}", (0.0035, 0.003, 0.026), (0, 0, 0.011), mats["dark_steel"], bevel=0.0, parent=needle_piv))
-        objs.append(add_cyl(f"GaugeNeedleHub_{idx}", 0.005, 0.004, (0, 0, 0), mats["brass"], segs=16, bevel=0.0, rot=(math.radians(90), 0, 0), parent=needle_piv))
+        objs.append(add_box(f"GaugeNeedleBar_{idx}", (0.0030, 0.003, 0.023), (0, 0, 0.009), mats["dark_steel"], bevel=0.0, parent=needle_piv))
+        objs.append(add_cyl(f"GaugeNeedleHub_{idx}", 0.0046, 0.004, (0, 0, 0), mats["brass"], segs=16, bevel=0.0, rot=(math.radians(90), 0, 0), parent=needle_piv))
 
-    # Commercial Steam Wands with generous 11cm+ pitcher clearance under left & right steam tips!
-    for side, sx in (("L", -0.29), ("R", 0.29)):
-        objs.append(add_cyl(f"SteamKnob_{side}", 0.028, 0.040, (sx, -0.214, 0.375), mats["walnut"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
+    # Walnut + brushed-brass rotary steam knobs flanking the twin gauges on upper fascia (matching splash_velvet_coffee.jpg!)
+    for side, sx in (("L", -0.258), ("R", 0.258)):
+        objs.append(add_cyl(f"SteamKnobCollar_{side}", 0.027, 0.016, (sx, -0.208, 0.458), mats["brass"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamKnob_{side}", 0.025, 0.036, (sx, -0.228, 0.458), mats["walnut"], segs=24, bevel=0.004, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamKnobCap_{side}", 0.015, 0.005, (sx, -0.247, 0.458), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        wand_x = -0.295 if side == "L" else 0.295
         wand = add_handle_curve(
             f"SteamWand_{side}",
-            Vector((sx, -0.185, 0.360)),
-            Vector((sx * 1.12, -0.255, 0.305)),
-            Vector((sx * 1.10, -0.285, 0.255)),
-            Vector((sx * 1.04, -0.265, 0.212)),
-            0.0062, mats["chrome"], parent=root
+            Vector((wand_x, -0.190, 0.382)),
+            Vector((wand_x * 1.07, -0.252, 0.320)),
+            Vector((wand_x * 1.06, -0.280, 0.260)),
+            Vector((wand_x * 1.02, -0.265, 0.212)),
+            0.0052, mats["chrome"], parent=root
         )
         objs.append(wand)
-        objs.append(add_cyl(f"SteamTip_{side}", 0.0085, 0.020, (sx * 1.04, -0.265, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"SteamGrip_{side}", 0.0086, 0.034, (wand_x * 1.065, -0.258, 0.305), mats["dark_steel"], segs=16, bevel=0.002, rot=(math.radians(-20), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamTip_{side}", 0.0075, 0.018, (wand_x * 1.02, -0.265, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
 
-    for i, cx in enumerate((-0.20, -0.11, 0.12, 0.21)):
-        cup_p = [(0.026, 0.0), (0.032, 0.02), (0.036, 0.055), (0.034, 0.058), (0.029, 0.058), (0.026, 0.015), (0.001, 0.012)]
-        objs.append(add_lathe(f"WarmCup_{i}", cup_p, (cx, 0.05, 0.522), mats["ceramic_white"], segs=24, parent=root))
+    # 4 handmade matte-white ceramic mugs warming neatly atop the flat brass cup deck
+    for i, cx in enumerate((-0.22, -0.11, 0.11, 0.22)):
+        cup_p = [(0.026, 0.0), (0.032, 0.02), (0.036, 0.056), (0.034, 0.059), (0.029, 0.059), (0.026, 0.015), (0.001, 0.012)]
+        objs.append(add_lathe(f"WarmCup_{i}", cup_p, (cx, 0.04, 0.524), mats["ceramic_white"], segs=28, parent=root))
 
     return root, objs
 
@@ -668,34 +682,35 @@ def build_cafe_counter(mats):
     objs.append(add_box("Pickup_ChutePostB", (0.045, 0.028, 0.26), (1.38, -0.138, 0.13), mats["brass"], bevel=0.005, parent=root))
     objs.append(add_box("Pickup_ChuteTop", (0.052, 0.290, 0.032), (1.38, -0.260, 0.265), mats["brass"], bevel=0.006, parent=root))
 
-    objs.append(add_box("BackWall_Left", (1.55, 0.12, 2.4), (-1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
-    objs.append(add_box("BackWall_Right", (1.55, 0.12, 2.4), (1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
-    objs.append(add_box("BackWall_Lower", (4.5, 0.14, 0.90), (0, 1.25, -0.45), mats["hinoki_dark"], bevel=0.004, parent=root))
+    # Architectural sunlit Japanese-Nordic back wall (matching splash_velvet_coffee.jpg!):
+    # Left wall = pale fluted hinoki timber slats; Center-Right = serene matte warm plaster + floating shelves & stoneware
+    objs.append(add_box("BackWall_Left", (1.65, 0.12, 2.5), (-1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
+    objs.append(add_box("BackWall_Right", (1.75, 0.12, 2.5), (1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
+    objs.append(add_box("BackWall_Lower", (4.5, 0.14, 0.90), (0, 1.25, -0.45), mats["plaster"], bevel=0.004, parent=root))
 
-    # Architectural vertical fluted pale-hinoki wood slats on left & right back walls (luxury Japanese-Nordic depth!)
-    for i in range(14):
-        sx = -1.60 + i * 0.068
-        objs.append(add_box(f"WallFluteL_{i}", (0.032, 0.040, 2.2), (sx, 1.17, 0.95), mats["hinoki"], bevel=0.003, parent=root))
-    for i in range(10):
-        sx = 0.80 + i * 0.075
-        objs.append(add_box(f"WallFluteR_{i}", (0.032, 0.036, 2.2), (sx, 1.17, 0.95), mats["hinoki"], bevel=0.003, parent=root))
+    # Crisp pale hinoki vertical fluted slats ONLY on the left architectural feature wall (clean plaster elsewhere!)
+    for i in range(16):
+        sx = -1.68 + i * 0.062
+        objs.append(add_box(f"WallFluteL_{i}", (0.030, 0.034, 2.25), (sx, 1.175, 0.95), mats["hinoki"], bevel=0.003, parent=root))
 
-    # Deep walnut-oak window casement + rich warm honey-oak slatted blinds casting diagonal sunlit shadows
-    objs.append(add_box("Window_FrameL", (0.07, 0.18, 1.75), (-0.70, 1.24, 0.92), mats["walnut"], bevel=0.005, parent=root))
-    objs.append(add_box("Window_FrameR", (0.07, 0.18, 1.75), (0.70, 1.24, 0.92), mats["walnut"], bevel=0.005, parent=root))
-    objs.append(add_box("Window_FrameT", (1.48, 0.18, 0.07), (0, 1.24, 1.78), mats["walnut"], bevel=0.005, parent=root))
-    objs.append(add_box("Window_FrameB", (1.48, 0.18, 0.07), (0, 1.24, 0.08), mats["walnut"], bevel=0.005, parent=root))
-    for i in range(14):
-        sz = 0.20 + i * 0.112
-        objs.append(add_box(f"BlindSlat_{i}", (1.34, 0.062, 0.014), (0, 1.22, sz), mats["hinoki_dark"], bevel=0.002, rot=(math.radians(26), 0, 0), parent=root))
+    # Pale oak window casement & clean sunlit pale-hinoki Venetian blinds (NOT dark orange!)
+    objs.append(add_box("Window_FrameL", (0.065, 0.16, 1.75), (-0.68, 1.24, 0.92), mats["hinoki"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameR", (0.065, 0.16, 1.75), (0.68, 1.24, 0.92), mats["hinoki"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameT", (1.44, 0.16, 0.065), (0, 1.24, 1.78), mats["hinoki"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameB", (1.44, 0.16, 0.065), (0, 1.24, 0.08), mats["hinoki"], bevel=0.005, parent=root))
+    for i in range(15):
+        sz = 0.18 + i * 0.106
+        objs.append(add_box(f"BlindSlat_{i}", (1.30, 0.048, 0.010), (0, 1.22, sz), mats["hinoki"], bevel=0.002, rot=(math.radians(22), 0, 0), parent=root))
 
-    for shelf_z in (0.55, 1.05):
-        for sx in (-1.35, 1.35):
-            objs.append(add_box(f"Shelf_{sx}_{shelf_z}", (0.95, 0.22, 0.028), (sx, 1.08, shelf_z), mats["hinoki"], bevel=0.004, parent=root))
-            for k in range(4):
-                jx = sx - 0.32 + k * 0.21
-                m_jar = [mats["ceramic_white"], mats["ceramic_sage"], mats["brass_warm"], mats["ceramic_cream"]][k % 4]
-                objs.append(add_cyl(f"Canister_{sx}_{shelf_z}_{k}", 0.046, 0.12 + (k % 2) * 0.03, (jx, 1.08, shelf_z + 0.075), m_jar, segs=20, bevel=0.004, parent=root))
+    # Floating pale-hinoki wall shelves styled with handmade ceramic vases & canisters
+    for shelf_z in (0.58, 1.04):
+        for sx in (-1.22, 1.22):
+            objs.append(add_box(f"Shelf_{sx}_{shelf_z}", (0.86, 0.20, 0.024), (sx, 1.09, shelf_z), mats["hinoki"], bevel=0.004, parent=root))
+            for k in range(3):
+                jx = sx - 0.24 + k * 0.24
+                m_jar = [mats["ceramic_cream"], mats["ceramic_stone"], mats["ceramic_white"]][(k + int(shelf_z * 2)) % 3]
+                jar_p = [(0.034, 0.0), (0.046, 0.04), (0.042, 0.095), (0.024, 0.125), (0.028, 0.138), (0.022, 0.138)]
+                objs.append(add_lathe(f"Canister_{sx}_{shelf_z}_{k}", jar_p, (jx, 1.09, shelf_z + 0.012), m_jar, segs=24, parent=root))
 
     for idx, px in enumerate((-0.78, 0.0, 0.78)):
         objs.append(add_cyl(f"PendantCord_{idx}", 0.004, 0.55, (px, -0.05, 1.56), mats["dark_steel"], segs=12, bevel=0.0, parent=root))
@@ -855,13 +870,13 @@ def main():
     mats = create_shared_materials()
 
     assets = [
-        ("espresso_machine", build_espresso_machine, 512, 0.24),
-        ("burr_grinder",     build_burr_grinder,     512, 0.22),
-        ("matcha_station",   build_matcha_station,   512, 0.22),
-        ("gooseneck_kettle", build_gooseneck_kettle, 512, 0.20),
-        ("cold_brew_tower",  build_cold_brew_tower,  512, 0.20),
-        ("pastry_cloche",    build_pastry_cloche,    512, 0.20),
-        ("serving_tray",     build_serving_tray,     256, 0.20),
+        ("espresso_machine", build_espresso_machine, 1024, 0.34),
+        ("burr_grinder",     build_burr_grinder,     512,  0.30),
+        ("matcha_station",   build_matcha_station,   512,  0.28),
+        ("gooseneck_kettle", build_gooseneck_kettle, 512,  0.26),
+        ("cold_brew_tower",  build_cold_brew_tower,  512,  0.26),
+        ("pastry_cloche",    build_pastry_cloche,    512,  0.26),
+        ("serving_tray",     build_serving_tray,     512,  0.28),
     ]
     roots = {}
     for name, fn, res, strength in assets:
@@ -874,7 +889,7 @@ def main():
     export_glb(vs_objs, "vessels_52.glb")
 
     cc_root, cc_objs = build_cafe_counter(mats)
-    isolate_and_bake_ao(cc_objs, "cafe_counter", res=1024, ao_strength=0.18)
+    isolate_and_bake_ao(cc_objs, "cafe_counter", res=1024, ao_strength=0.28)
     export_glb(cc_objs, "cafe_counter.glb")
 
     # Stage studio verification beauty render

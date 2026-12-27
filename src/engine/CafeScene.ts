@@ -359,16 +359,18 @@ export class CafeScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(initW, initH);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.90;
+    // AgX Photographic Tone Mapping: preserves calm creamy ivory highlights & pale hinoki wood
+    // WITHOUT ACES's neon-orange saturation clip!
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#D5C2A8');
-    this.scene.fog = new THREE.Fog('#D5C2A8', 4.4, 9.5);
+    this.scene.background = new THREE.Color('#EAE3D8');
+    this.scene.fog = new THREE.Fog('#EAE3D8', 5.2, 11.2);
 
     // Tightened near=0.12 / far=11.5 DOUBLES Z-buffer precision across the bar -> eliminates depth flicker!
     this.camera = new THREE.PerspectiveCamera(52, initW / initH, 0.12, 11.5);
@@ -376,17 +378,20 @@ export class CafeScene {
     this.camera.position.copy(this.camPosTarget);
     this.camera.lookAt(this.camLookCurrent);
 
-    // Mobile-Safe Selective Warm Bloom Post-Processing Pipeline
+    // Clean Single-Pass Linear -> AgX Post Pipeline:
+    // Bloom is STRICTLY DISABLED in Light Mode (ZERO blinding glare flares on metal/ceramic!)
+    // and whispers softly ONLY on warm pendant bulbs in Dark Mode!
     this.composer = new EffectComposer(this.renderer);
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.composer.setSize(initW, initH);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(initW, initH),
-      0.08, // Subtle crisp specular highlight — zero white haze
+      0.14,
       0.24,
-      1.60, // High HDR threshold so white ceramic, steam wand & hinoki remain razor-sharp
+      1.85,
     );
+    this.bloomPass.enabled = false;
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
@@ -394,42 +399,39 @@ export class CafeScene {
     this.buildHighContrastStudioEnvironments();
     this.scene.environment = this.envLightTex;
 
-    // Grounded High-Contrast Sunlit Japanese-Nordic Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight('#F7E8D2', '#5C4028', 0.48);
+    // Airy Natural Window Daylight Rig (matching splash_velvet_coffee.jpg: warm sun + crisp cool shadow contrast!)
+    this.hemiLight = new THREE.HemisphereLight('#EEF4FC', '#8A7258', 0.46);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#FFE0AE', 2.15);
-    this.sunLight.position.set(1.8, 2.55, 1.35);
+    this.sunLight = new THREE.DirectionalLight('#FFEFD4', 2.65);
+    this.sunLight.position.set(2.25, 2.35, 1.35);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 0.6;
-    this.sunLight.shadow.camera.far = 5.8;
-    this.sunLight.shadow.camera.left = -1.45;
-    this.sunLight.shadow.camera.right = 1.45;
-    this.sunLight.shadow.camera.top = 1.45;
+    this.sunLight.shadow.camera.far = 6.2;
+    this.sunLight.shadow.camera.left = -1.55;
+    this.sunLight.shadow.camera.right = 1.55;
+    this.sunLight.shadow.camera.top = 1.55;
     this.sunLight.shadow.camera.bottom = -0.95;
     this.sunLight.shadow.bias = -0.00018;
     this.sunLight.shadow.normalBias = 0.022;
+    this.sunLight.shadow.radius = 2.6;
     this.scene.add(this.sunLight);
 
-    this.fillLight = new THREE.DirectionalLight('#BCD4EC', 0.36);
-    this.fillLight.position.set(-2.0, 1.1, 1.4);
+    this.fillLight = new THREE.DirectionalLight('#C8D8EC', 0.22);
+    this.fillLight.position.set(-2.0, 1.2, 1.5);
     this.scene.add(this.fillLight);
 
-    this.rimLight = new THREE.DirectionalLight('#FFD18A', 0.58);
+    this.rimLight = new THREE.DirectionalLight('#FFE8C6', 0.26);
     this.rimLight.position.set(-0.6, 1.8, -1.8);
     this.scene.add(this.rimLight);
 
-    this.surgeLight = new THREE.PointLight('#FFC04C', 0.0, 2.4, 1.8);
+    this.surgeLight = new THREE.PointLight('#FFC966', 0.0, 2.2, 1.8);
     this.surgeLight.position.set(0.0, 0.52, 0.28);
     this.scene.add(this.surgeLight);
 
-    const groupWorkLight = new THREE.PointLight('#FFD799', 1.0, 0.90, 1.6);
-    groupWorkLight.position.set(-0.15, 0.30, 0.08);
-    this.scene.add(groupWorkLight);
-
     for (const px of [-0.78, 0.0, 0.78]) {
-      const pl = new THREE.PointLight('#FFA94A', 0.16, 3.2, 1.6);
+      const pl = new THREE.PointLight('#FFAE52', 0.0, 3.2, 1.6);
       pl.position.set(px, 1.08, 0.05);
       this.scene.add(pl);
       this.pendantLights.push(pl);
@@ -443,9 +445,10 @@ export class CafeScene {
 
     this.sunbeamMat = createSunbeamMaterial();
     this.sunbeamMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.55), this.sunbeamMat);
-    this.sunbeamMesh.position.set(0.02, 0.72, -0.52);
-    this.sunbeamMesh.rotation.set(Math.PI * 0.27, 0, -0.06);
+    this.sunbeamMesh.position.set(0.02, 0.78, -0.82);
+    this.sunbeamMesh.rotation.set(Math.PI * 0.25, 0, -0.08);
     this.sunbeamMesh.renderOrder = 6;
+    this.sunbeamMesh.visible = false; // Zero additive white glare veil in front of the bar!
     this.scene.add(this.sunbeamMesh);
 
     this.buildSunlitDustMotes();
@@ -665,21 +668,23 @@ export class CafeScene {
   }
 
   private buildHighContrastStudioEnvironments(): void {
+    // Calm photographic softbox environment (soft reflections, ZERO blinding HDR glare spots!)
     const createStudioEnv = (isDark: boolean) => {
       const envScene = new THREE.Scene();
-      envScene.background = new THREE.Color(isDark ? '#0B0806' : '#4E3A2A');
+      envScene.background = new THREE.Color(isDark ? '#14100C' : '#B8A992');
       const panels: Array<[THREE.Vector3, THREE.Vector3, string, number]> = isDark
         ? [
-            [new THREE.Vector3(0, 3.0, 0), new THREE.Vector3(3.2, 0.1, 1.2), '#FFAE52', 4.2],
-            [new THREE.Vector3(-2.6, 1.6, 2.0), new THREE.Vector3(0.1, 1.6, 2.2), '#E8923C', 2.6],
-            [new THREE.Vector3(2.6, 1.4, 2.0), new THREE.Vector3(0.1, 1.8, 2.0), '#4B6994', 1.3],
-            [new THREE.Vector3(0, -2.0, 0), new THREE.Vector3(6, 0.1, 6), '#1A120C', 0.8],
+            [new THREE.Vector3(0, 3.0, 0), new THREE.Vector3(3.2, 0.1, 1.4), '#FFB660', 2.4],
+            [new THREE.Vector3(-2.6, 1.6, 2.0), new THREE.Vector3(0.1, 1.6, 2.2), '#DF9548', 1.6],
+            [new THREE.Vector3(2.6, 1.4, 2.0), new THREE.Vector3(0.1, 1.8, 2.0), '#5B7499', 1.0],
+            [new THREE.Vector3(0, -2.0, 0), new THREE.Vector3(6, 0.1, 6), '#1C1510', 0.6],
           ]
         : [
-            [new THREE.Vector3(2.2, 2.4, 2.2), new THREE.Vector3(1.8, 1.4, 0.2), '#FFF2D6', 4.4],
-            [new THREE.Vector3(-2.8, 1.8, 1.6), new THREE.Vector3(0.2, 2.0, 2.4), '#D8E7F8', 2.0],
-            [new THREE.Vector3(0, 3.4, -0.5), new THREE.Vector3(3.5, 0.1, 1.5), '#FFE8BC', 2.5],
-            [new THREE.Vector3(0, -2.0, 0), new THREE.Vector3(6, 0.1, 6), '#4A311D', 0.9],
+            // Sunlit architectural studio dome: warm window diffuser right + airy skylight + warm hinoki floor bounce
+            [new THREE.Vector3(2.6, 2.0, 1.8), new THREE.Vector3(0.2, 2.4, 2.6), '#FFF6E6', 2.2],
+            [new THREE.Vector3(-2.6, 1.8, 1.6), new THREE.Vector3(0.2, 2.2, 2.4), '#DCE6F4', 1.05],
+            [new THREE.Vector3(0, 3.4, 0.0), new THREE.Vector3(4.2, 0.1, 3.2), '#F8F3EA', 1.3],
+            [new THREE.Vector3(0, -2.0, 0), new THREE.Vector3(6, 0.1, 6), '#A88C6A', 0.95],
           ];
       for (const [pos, scale, color, mult] of panels) {
         const m = new THREE.Mesh(
@@ -690,7 +695,7 @@ export class CafeScene {
         m.scale.copy(scale);
         envScene.add(m);
       }
-      return this.pmrem.fromScene(envScene, 0.035).texture;
+      return this.pmrem.fromScene(envScene, 0.055).texture;
     };
     this.envLightTex = createStudioEnv(false);
     this.envDarkTex = createStudioEnv(true);
@@ -700,23 +705,24 @@ export class CafeScene {
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.18, 0.18),
+      normalScale: new THREE.Vector2(0.12, 0.12),
       roughnessMap: this.pbrSet.brassRoughness,
-      metalness: 0.92,
-      roughness: 0.24,
-      envMapIntensity: 1.5,
+      metalness: 0.78,
+      roughness: 0.38,
+      envMapIntensity: 0.72,
     });
     const walnutMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.walnutMap,
       normalMap: this.pbrSet.walnutNormal,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.36,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.64,
+      envMapIntensity: 0.38,
     });
     const steelMat = new THREE.MeshStandardMaterial({
-      color: '#E5EAF0',
-      metalness: 0.96,
-      roughness: 0.10,
-      envMapIntensity: 1.6,
+      color: '#D8DDE2',
+      metalness: 0.82,
+      roughness: 0.28,
+      envMapIntensity: 0.78,
     });
     const groundsMat = new THREE.MeshStandardMaterial({ color: '#2F1508', roughness: 0.92 });
 
@@ -767,29 +773,32 @@ export class CafeScene {
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      metalness: 0.90,
-      roughness: 0.24,
-      envMapIntensity: 1.45,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughnessMap: this.pbrSet.brassRoughness,
+      metalness: 0.78,
+      roughness: 0.38,
+      envMapIntensity: 0.72,
     });
     const bambooMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.hinokiMap,
       normalMap: this.pbrSet.hinokiNormal,
-      roughness: 0.44,
+      roughness: 0.68,
+      envMapIntensity: 0.34,
     });
     const washiMat = new THREE.MeshStandardMaterial({
-      color: '#FFECC2',
-      emissive: '#FFAA44',
-      emissiveIntensity: 1.15,
-      roughness: 0.85,
+      color: '#F7EAD2',
+      emissive: '#E59B42',
+      emissiveIntensity: 0.62,
+      roughness: 0.88,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#DCF2E8',
-      roughness: 0.06,
+      color: '#E8F2EC',
+      roughness: 0.08,
       transparent: true,
-      opacity: 0.24,
-      clearcoat: 1.0,
+      opacity: 0.20,
+      clearcoat: 0.65,
       depthWrite: false,
+      envMapIntensity: 0.85,
     });
     const leafMat = new THREE.MeshStandardMaterial({ color: '#2F6C36', roughness: 0.48 });
     const terraMat = new THREE.MeshStandardMaterial({ color: '#B46442', roughness: 0.44 });
@@ -885,17 +894,18 @@ export class CafeScene {
     const goldMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.16, 0.16),
-      emissive: '#7E520E',
-      emissiveIntensity: 0.30,
-      metalness: 0.96,
-      roughness: 0.14,
-      envMapIntensity: 1.65,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughnessMap: this.pbrSet.brassRoughness,
+      emissive: '#6E4C14',
+      emissiveIntensity: 0.16,
+      metalness: 0.80,
+      roughness: 0.34,
+      envMapIntensity: 0.76,
     });
-    const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.009, 10, 32), goldMat);
+    const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.008, 10, 32), goldMat);
     crownRing.rotation.x = Math.PI * 0.5;
-    crownRing.scale.set(1.45, 0.92, 1.0);
-    crownRing.position.set(0, 0.595, -0.06);
+    crownRing.scale.set(1.42, 0.86, 1.0);
+    crownRing.position.set(0, 0.576, -0.02);
     this.espressoCrownUpgrade.add(crownRing);
     this.espressoCrownUpgrade.visible = false;
     this.espressoGroup.add(this.espressoCrownUpgrade);
@@ -911,13 +921,13 @@ export class CafeScene {
   private buildIceCubes(): void {
     const iceGeo = new THREE.BoxGeometry(1, 1, 1); // Unit box scaled dynamically to fit each vessel cavity!
     const iceMat = new THREE.MeshPhysicalMaterial({
-      color: '#E6F5FF',
-      roughness: 0.06,
+      color: '#EAF6FF',
+      roughness: 0.08,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.78,
-      clearcoat: 1.0,
-      envMapIntensity: 1.5,
+      opacity: 0.72,
+      clearcoat: 0.72,
+      envMapIntensity: 0.92,
       depthWrite: false,
     });
     const unitOffsets: Array<[number, number]> = [
@@ -970,11 +980,11 @@ export class CafeScene {
     coinGeo.rotateX(Math.PI * 0.5);
     const coinMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
-      emissive: '#7E500A',
-      emissiveIntensity: 0.35,
-      metalness: 0.95,
-      roughness: 0.16,
-      envMapIntensity: 1.6,
+      emissive: '#7A5212',
+      emissiveIntensity: 0.22,
+      metalness: 0.82,
+      roughness: 0.30,
+      envMapIntensity: 0.85,
     });
     for (let i = 0; i < 18; i++) {
       const mesh = new THREE.Mesh(coinGeo, coinMat);
@@ -1029,43 +1039,43 @@ export class CafeScene {
       }],
       ['espresso_machine.glb', (g) => {
         this.enhanceMaterials(g, false, true);
-        // Hide plain white GaugeFace meshes & mount crisp Nano Banana dial decals cleanly recessed at z=+0.217 (5mm behind needle at +0.223!)
+        // Hide plain white GaugeFace meshes & mount crisp Nano Banana dial decals cleanly recessed at z=+0.215 (6mm behind needle at +0.221!)
         if (gaugeDialTex) {
           for (const idx of [0, 1]) {
             const plainFace = g.getObjectByName(`GaugeFace_${idx}`);
             if (plainFace) plainFace.visible = false;
           }
-          for (const gx of [-0.26, 0.26]) {
+          for (const gx of [-0.115, 0.115]) {
             const decal = new THREE.Mesh(
-              new THREE.CircleGeometry(0.036, 36),
+              new THREE.CircleGeometry(0.0325, 36),
               new THREE.MeshStandardMaterial({
                 map: gaugeDialTex,
                 transparent: true,
-                roughness: 0.40,
-                metalness: 0.04,
-                envMapIntensity: 0.45,
+                roughness: 0.55,
+                metalness: 0.02,
+                envMapIntensity: 0.35,
               }),
             );
-            decal.position.set(gx, 0.450, 0.217);
+            decal.position.set(gx, 0.458, 0.215);
             g.add(decal);
           }
         }
-        // Inset luminous Brass Precision Status Jewel on upper espresso fascia (glows emerald in 9-Bar Sweet Zone!)
+        // Inset luminous Brass Precision Status Jewel centered between twin upper dials!
         this.precisionJewelMat = new THREE.MeshStandardMaterial({
-          color: '#E6B85C',
-          emissive: '#8A5A12',
-          emissiveIntensity: 0.45,
-          roughness: 0.14,
-          metalness: 0.2,
+          color: '#D8B872',
+          emissive: '#6E4E18',
+          emissiveIntensity: 0.35,
+          roughness: 0.24,
+          metalness: 0.15,
         });
         const jewelRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.014, 0.003, 10, 24),
-          new THREE.MeshStandardMaterial({ color: '#D4A244', metalness: 0.94, roughness: 0.18 }),
+          new THREE.TorusGeometry(0.010, 0.0022, 10, 24),
+          new THREE.MeshStandardMaterial({ color: '#C8AE72', metalness: 0.82, roughness: 0.32 }),
         );
-        jewelRing.position.set(0.0, 0.415, 0.211);
-        const jewelGem = new THREE.Mesh(new THREE.SphereGeometry(0.011, 16, 12), this.precisionJewelMat);
+        jewelRing.position.set(0.0, 0.468, 0.209);
+        const jewelGem = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 16, 12), this.precisionJewelMat);
         jewelGem.scale.set(1, 1, 0.45);
-        jewelGem.position.set(0.0, 0.415, 0.212);
+        jewelGem.position.set(0.0, 0.468, 0.210);
         g.add(jewelRing, jewelGem);
 
         this.espressoGroup.add(g);
@@ -1201,34 +1211,35 @@ export class CafeScene {
   }
 
   private enhanceMaterials(root: THREE.Object3D, trackCounter = false, trackEspresso = false): void {
-    type MatKind = 'hinoki' | 'hinoki_dark' | 'walnut' | 'brass' | 'copper' | 'ceramic' | 'solid';
+    type MatKind = 'hinoki' | 'hinoki_dark' | 'walnut' | 'brass' | 'copper' | 'ceramic' | 'plaster' | 'beans' | 'solid';
+    // Calibrated Architectural Japanese-Nordic Material Table (matching splash_velvet_coffee.jpg — warm satin brass & rich walnut!)
     const PBR_PRESETS: Array<[string, string, number, number, number, MatKind]> = [
-      ['BrushedBrass',      '#FFFFFF', 0.92, 0.24, 1.50, 'brass'],
-      ['AntiqueBrass',      '#DEC48E', 0.88, 0.30, 1.38, 'brass'],
-      ['PolishedCopper',    '#FFFFFF', 0.94, 0.20, 1.55, 'copper'],
-      ['ChromeSteel',       '#EEF2F6', 0.98, 0.08, 1.60, 'solid'],
-      ['DarkAnodizedSteel', '#7A614C', 0.48, 0.36, 1.22, 'brass'],
-      ['HinokiWood',        '#FFFFFF', 0.00, 0.48, 0.78, 'hinoki'],
-      ['HinokiDark',        '#C49664', 0.00, 0.50, 0.72, 'hinoki_dark'],
-      ['WalnutWood',        '#FFFFFF', 0.04, 0.36, 0.90, 'walnut'],
-      ['BambooNatural',     '#E8D08E', 0.00, 0.44, 0.78, 'hinoki'],
-      ['MatteCeramicWhite', '#FFFFFF', 0.00, 0.24, 0.98, 'ceramic'],
-      ['CeramicCream',      '#F2E5CE', 0.00, 0.28, 0.94, 'ceramic'],
-      ['CeramicSage',       '#98B08E', 0.00, 0.26, 0.94, 'ceramic'],
-      ['CeramicMatchaDark', '#244A2D', 0.00, 0.28, 0.94, 'ceramic'],
-      ['StonewareSpeckle',  '#6E5F4E', 0.00, 0.54, 0.80, 'ceramic'],
-      ['TerracottaGlaze',   '#BC6644', 0.00, 0.36, 0.88, 'ceramic'],
-      ['CeramicBlush',      '#DEC0B6', 0.00, 0.26, 0.92, 'ceramic'],
-      ['CeramicObsidian',   '#1E1B1A', 0.08, 0.20, 1.10, 'solid'],
-      ['CeramicCobalt',     '#2C476D', 0.00, 0.22, 0.98, 'ceramic'],
-      ['RoastedBean',       '#2E1508', 0.08, 0.26, 0.95, 'solid'],
-      ['MatchaPowder',      '#368028', 0.00, 0.84, 0.55, 'solid'],
-      ['LinenFabric',       '#E6DAC4', 0.00, 0.88, 0.55, 'solid'],
-      ['JapanesePlaster',   '#D8C8B2', 0.00, 0.82, 0.55, 'ceramic'],
-      ['PastryCroissant',   '#BE7128', 0.00, 0.44, 0.78, 'solid'],
-      ['PastryPistachio',   '#7FA242', 0.00, 0.56, 0.72, 'solid'],
-      ['DialEnamel',        '#EFE4CE', 0.00, 0.42, 0.45, 'solid'],
-      ['BotanicalLeaf',     '#2D6935', 0.00, 0.46, 0.72, 'solid'],
+      ['BrushedBrass',      '#FFFFFF', 0.84, 0.32, 0.92, 'brass'],
+      ['AntiqueBrass',      '#E5D2A4', 0.80, 0.38, 0.84, 'brass'],
+      ['PolishedCopper',    '#FFFFFF', 0.84, 0.30, 0.86, 'copper'],
+      ['ChromeSteel',       '#D8DDE2', 0.84, 0.26, 0.85, 'solid'],
+      ['DarkAnodizedSteel', '#322E2B', 0.24, 0.56, 0.42, 'solid'],
+      ['HinokiWood',        '#FFFFFF', 0.00, 0.74, 0.36, 'hinoki'],
+      ['HinokiDark',        '#DCC4A2', 0.00, 0.74, 0.36, 'hinoki_dark'],
+      ['WalnutWood',        '#FFFFFF', 0.00, 0.56, 0.42, 'walnut'],
+      ['BambooNatural',     '#E6D6AE', 0.00, 0.66, 0.36, 'hinoki'],
+      ['MatteCeramicWhite', '#FFFFFF', 0.00, 0.48, 0.42, 'ceramic'],
+      ['CeramicCream',      '#EFE6D6', 0.00, 0.50, 0.42, 'ceramic'],
+      ['CeramicSage',       '#A4B69C', 0.00, 0.48, 0.44, 'ceramic'],
+      ['CeramicMatchaDark', '#31543A', 0.00, 0.46, 0.44, 'ceramic'],
+      ['StonewareSpeckle',  '#8F8272', 0.00, 0.68, 0.36, 'ceramic'],
+      ['TerracottaGlaze',   '#B87456', 0.00, 0.56, 0.40, 'ceramic'],
+      ['CeramicBlush',      '#DFC6BC', 0.00, 0.48, 0.42, 'ceramic'],
+      ['CeramicObsidian',   '#2B2826', 0.04, 0.38, 0.50, 'solid'],
+      ['CeramicCobalt',     '#385276', 0.00, 0.44, 0.44, 'ceramic'],
+      ['RoastedBean',       '#FFFFFF', 0.02, 0.44, 0.45, 'beans'],
+      ['MatchaPowder',      '#4B8A3B', 0.00, 0.90, 0.26, 'solid'],
+      ['LinenFabric',       '#EAE1D2', 0.00, 0.92, 0.24, 'plaster'],
+      ['JapanesePlaster',   '#FFFFFF', 0.00, 0.92, 0.24, 'plaster'],
+      ['PastryCroissant',   '#C68646', 0.00, 0.62, 0.35, 'solid'],
+      ['PastryPistachio',   '#8AA654', 0.00, 0.68, 0.32, 'solid'],
+      ['DialEnamel',        '#F2EBDC', 0.00, 0.54, 0.30, 'solid'],
+      ['BotanicalLeaf',     '#46784B', 0.00, 0.62, 0.34, 'solid'],
     ];
 
     root.traverse((obj) => {
@@ -1243,22 +1254,22 @@ export class CafeScene {
           obj.castShadow = false;
           obj.renderOrder = 4; // Strictly after liquid (2) & ice (3)!
           return new THREE.MeshPhysicalMaterial({
-            color: mName.includes('Smoked') ? '#705842' : '#FFFFFF',
-            roughness: 0.04,
-            metalness: 0.04,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
+            color: mName.includes('Smoked') ? '#7A6856' : '#F8FAF8',
+            roughness: 0.06,
+            metalness: 0.02,
+            clearcoat: 0.75,
+            clearcoatRoughness: 0.08,
             transparent: true,
-            opacity: mName.includes('Smoked') ? 0.46 : 0.28,
+            opacity: mName.includes('Smoked') ? 0.42 : 0.22,
             depthWrite: false,
-            side: THREE.FrontSide, // Closed double-wall lathe mesh: FrontSide eliminates transparent self-sorting flicker!
-            envMapIntensity: 1.55,
+            side: THREE.FrontSide,
+            envMapIntensity: 0.92,
           });
         }
         if (mName.includes('AmberBulbGlow')) {
-          m.color.set('#FFE0A0');
+          m.color.set('#F5E6C8');
           m.emissive = new THREE.Color('#FFAE48');
-          m.emissiveIntensity = 1.1;
+          m.emissiveIntensity = 0.25;
           this.pendantBulbMats.push(m);
           return m;
         }
@@ -1267,7 +1278,7 @@ export class CafeScene {
             if (m.map) {
               m.aoMap = m.map;
               m.aoMap.channel = 0;
-              m.aoMapIntensity = 0.55;
+              m.aoMapIntensity = 0.65;
               m.map = null;
             }
             m.color.set(hex);
@@ -1276,29 +1287,38 @@ export class CafeScene {
             m.envMapIntensity = envInt;
 
             if (kind === 'hinoki' || kind === 'hinoki_dark') {
-              m.map = this.pbrSet.hinokiMap;
-              m.normalMap = this.pbrSet.hinokiNormal;
-              m.normalScale = new THREE.Vector2(0.45, 0.45);
-              m.roughnessMap = this.pbrSet.hinokiRoughness;
+              const isBigSlab = obj.name.startsWith('Counter_Slab');
+              m.map = isBigSlab ? this.pbrSet.counterHinokiMap : this.pbrSet.hinokiMap;
+              m.normalMap = isBigSlab ? this.pbrSet.counterHinokiNormal : this.pbrSet.hinokiNormal;
+              m.normalScale = new THREE.Vector2(isBigSlab ? 0.36 : 0.28, isBigSlab ? 0.36 : 0.28);
+              m.roughnessMap = isBigSlab ? this.pbrSet.counterHinokiRoughness : this.pbrSet.hinokiRoughness;
             } else if (kind === 'walnut') {
               m.map = this.pbrSet.walnutMap;
               m.normalMap = this.pbrSet.walnutNormal;
-              m.normalScale = new THREE.Vector2(0.50, 0.50);
+              m.normalScale = new THREE.Vector2(0.36, 0.36);
             } else if (kind === 'brass') {
               m.map = this.pbrSet.brassMap;
               m.normalMap = this.pbrSet.brassNormal;
-              m.normalScale = new THREE.Vector2(0.16, 0.16);
+              m.normalScale = new THREE.Vector2(0.14, 0.14);
               m.roughnessMap = this.pbrSet.brassRoughness;
             } else if (kind === 'copper') {
               m.map = this.pbrSet.copperMap;
               m.normalMap = this.pbrSet.brassNormal;
-              m.normalScale = new THREE.Vector2(0.14, 0.14);
+              m.normalScale = new THREE.Vector2(0.12, 0.12);
               m.roughnessMap = this.pbrSet.brassRoughness;
             } else if (kind === 'ceramic') {
               m.map = this.pbrSet.ceramicMap;
               m.normalMap = this.pbrSet.stonewareNormal;
-              m.normalScale = new THREE.Vector2(0.30, 0.30);
+              m.normalScale = new THREE.Vector2(0.22, 0.22);
               m.roughnessMap = this.pbrSet.stonewareRoughness;
+            } else if (kind === 'plaster') {
+              m.map = this.pbrSet.plasterMap;
+              m.normalMap = this.pbrSet.plasterNormal;
+              m.normalScale = new THREE.Vector2(0.18, 0.18);
+            } else if (kind === 'beans') {
+              m.map = this.pbrSet.beansMap;
+              m.normalMap = this.pbrSet.beansNormal;
+              m.normalScale = new THREE.Vector2(0.85, 0.85);
             }
             m.needsUpdate = true;
             break;
@@ -1329,52 +1349,51 @@ export class CafeScene {
     this.dustMotesPoints.visible = !this.isDarkMode;
 
     if (this.isDarkMode) {
-      this.scene.background = new THREE.Color('#130E0B');
-      this.scene.fog = new THREE.Fog('#130E0B', 3.4, 7.6);
+      this.scene.background = new THREE.Color('#16120F');
+      this.scene.fog = new THREE.Fog('#16120F', 3.8, 8.2);
       this.scene.environment = this.envDarkTex;
-      this.hemiLight.color.set('#5C4636');
-      this.hemiLight.groundColor.set('#1C140F');
-      this.hemiLight.intensity = 0.45;
-      this.sunLight.color.set('#FFAE58');
-      this.sunLight.intensity = 0.82;
-      this.fillLight.color.set('#6A84AD');
-      this.fillLight.intensity = 0.35;
-      this.rimLight.intensity = 0.45;
+      this.hemiLight.color.set('#5C5044');
+      this.hemiLight.groundColor.set('#1E1611');
+      this.hemiLight.intensity = 0.50;
+      this.sunLight.color.set('#FFB868');
+      this.sunLight.intensity = 0.85;
+      this.fillLight.color.set('#6E88B0');
+      this.fillLight.intensity = 0.32;
+      this.rimLight.intensity = 0.25;
       this.sunbeamMesh.visible = false;
-      this.bloomPass.strength = 0.20;
-      this.bloomPass.threshold = 1.22;
-      this.bloomPass.radius = 0.32;
-      for (const pl of this.pendantLights) pl.intensity = 2.65;
-      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 4.4;
-      this.renderer.toneMappingExposure = 1.00;
-    } else {
-      this.scene.background = new THREE.Color('#D5C2A8');
-      this.scene.fog = new THREE.Fog('#D5C2A8', 4.4, 9.5);
-      this.scene.environment = this.envLightTex;
-      this.hemiLight.color.set('#F7E8D2');
-      this.hemiLight.groundColor.set('#5C4028');
-      this.hemiLight.intensity = 0.48;
-      this.sunLight.color.set('#FFE0AE');
-      this.sunLight.intensity = 2.15;
-      this.fillLight.color.set('#BCD4EC');
-      this.fillLight.intensity = 0.35;
-      this.rimLight.intensity = 0.58;
-      this.sunbeamMesh.visible = true;
-      this.bloomPass.strength = 0.08;
-      this.bloomPass.threshold = 1.60;
+      this.bloomPass.enabled = true;
+      this.bloomPass.strength = 0.14;
+      this.bloomPass.threshold = 1.85;
       this.bloomPass.radius = 0.24;
-      for (const pl of this.pendantLights) pl.intensity = 0.16;
-      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 1.1;
-      this.renderer.toneMappingExposure = 0.90;
+      for (const pl of this.pendantLights) pl.intensity = 2.4;
+      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 3.2;
+      this.renderer.toneMappingExposure = 1.06;
+    } else {
+      this.scene.background = new THREE.Color('#EAE3D8');
+      this.scene.fog = new THREE.Fog('#EAE3D8', 5.2, 11.2);
+      this.scene.environment = this.envLightTex;
+      this.hemiLight.color.set('#EEF4FC');
+      this.hemiLight.groundColor.set('#8A7258');
+      this.hemiLight.intensity = 0.46;
+      this.sunLight.color.set('#FFEFD4');
+      this.sunLight.intensity = 2.65;
+      this.fillLight.color.set('#C8D8EC');
+      this.fillLight.intensity = 0.22;
+      this.rimLight.intensity = 0.26;
+      this.sunbeamMesh.visible = false;
+      this.bloomPass.enabled = false; // ZERO glare bloom in sunlit Light Mode!
+      for (const pl of this.pendantLights) pl.intensity = 0.0;
+      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 0.25;
+      this.renderer.toneMappingExposure = 1.04;
     }
   }
 
   public applyVenueStyle(venue: VenueDef): void {
-    const cTint = new THREE.Color(venue.counterTint);
-    const wTint = new THREE.Color(venue.wallTint).multiplyScalar(0.92);
+    // Subtle architectural tint so pale natural hinoki & warm lime plaster never double-darken or turn orange!
+    const cTint = new THREE.Color('#FFFFFF').lerp(new THREE.Color(venue.counterTint), venue.index === 0 ? 0.18 : 0.42);
+    const wTint = new THREE.Color('#FFFFFF').lerp(new THREE.Color(venue.wallTint), venue.index === 0 ? 0.20 : 0.50);
     for (const m of this.counterSlabMats) m.color.copy(cTint);
     for (const m of this.backWallMats) m.color.copy(wTint);
-    this.sunbeamMat.uniforms.uIntensity.value = 0.10 * venue.sunWarmth;
     this.venuePropGroups.forEach((grp, idx) => {
       grp.visible = idx === venue.index;
     });
@@ -1726,8 +1745,8 @@ export class CafeScene {
       } else {
         // Place ONLY the vessel cleanly onto the chrome drip grille directly beneath Portafilter_0!
         this.mountVesselOnDripTray(true);
-        this.camPosTarget.set(isPortrait ? -0.10 : -0.12, 0.44, isPortrait ? 0.94 : 0.84);
-        this.camLookTarget.set(-0.17, 0.26, 0.0);
+        this.camPosTarget.set(isPortrait ? -0.10 : -0.11, 0.44, isPortrait ? 0.98 : 0.86);
+        this.camLookTarget.set(-0.12, 0.28, -0.02);
       }
     } else if (stage === 'steam') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
