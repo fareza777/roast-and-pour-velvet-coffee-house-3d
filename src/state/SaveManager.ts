@@ -9,12 +9,28 @@ import {
 } from '../data/gameCatalog';
 
 export type ThemeMode = 'light' | 'dark';
+export type DailyContractMetric = 'cups' | 'perfectExtract' | 'iced' | 'matcha' | 'silkyGlide' | 'vipOrder';
+
+export interface DailyContract {
+  id: string;
+  title: string;
+  description: string;
+  metric: DailyContractMetric;
+  target: number;
+  progress: number;
+  rewardCoins: number;
+  rewardXp: number;
+  iconPath: string;
+  claimed: boolean;
+}
 
 export interface SaveStats {
   cupsServed: number;
   perfectExtractions: number;
   perfectPours: number;
   icedServed: number;
+  silkyGlides: number;
+  vipOrdersServed: number;
   maxCombo: number;
   totalCoinsEarned: number;
   totalUpgrades: number;
@@ -38,26 +54,105 @@ export interface GameSaveData {
   unlockedVenueIndex: number;
   equipmentLevels: Record<string, number>;
   claimedAchievements: string[];
-  dailyStreakDay: number; // 0..6 index for next claim
-  lastDailyClaimDate: string; // YYYY-MM-DD
+  dailyStreakDay: number;
+  lastDailyClaimDate: string;
+  dailyContractsDate: string;
+  dailyContracts: DailyContract[];
   adsRemoved: boolean;
   onboardingCompleted: boolean;
   hasRatedApp: boolean;
-  vipRushEndsAt: number; // timestamp ms
+  vipRushEndsAt: number;
   stats: SaveStats;
   settings: SaveSettings;
 }
 
 const SAVE_KEY = 'velvet_coffee_house_save_v1';
 const BACKUP_KEY = 'velvet_coffee_house_save_backup_v1';
-const CURRENT_SCHEMA = 1;
-const MAX_OFFLINE_SECONDS = 12 * 3600; // 12 hours generous cap
+const CURRENT_SCHEMA = 2;
+const MAX_OFFLINE_SECONDS = 12 * 3600;
+
+export function getTodayDateKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function generateDailyContracts(dateKey: string, venueMult = 1): DailyContract[] {
+  // Deterministic daily rotation seeded by dateKey
+  let seed = 0;
+  for (let i = 0; i < dateKey.length; i++) seed = (seed * 31 + dateKey.charCodeAt(i)) % 9973;
+  const scale = Math.max(1, Math.round(venueMult));
+
+  const pool: Array<Omit<DailyContract, 'progress' | 'claimed'>> = [
+    {
+      id: `dc_cups_${dateKey}`,
+      title: 'Morning Craft Quota',
+      description: 'Handcraft and serve 5 specialty orders.',
+      metric: 'cups',
+      target: 5,
+      rewardCoins: 140 * scale,
+      rewardXp: 45,
+      iconPath: './assets/icons/drink_05.png',
+    },
+    {
+      id: `dc_prec_${dateKey}`,
+      title: '9-Bar Precision Hand',
+      description: 'Nail 3 Velvet Crema, Jade Whisk, or Spiral Bloom hits.',
+      metric: 'perfectExtract',
+      target: 3,
+      rewardCoins: 185 * scale,
+      rewardXp: 60,
+      iconPath: './assets/icons/gear_05.png',
+    },
+    {
+      id: `dc_glide_${dateKey}`,
+      title: 'Silky Hinoki Glide',
+      description: 'Deliver 2 cups with a smooth tray swipe.',
+      metric: 'silkyGlide',
+      target: 2,
+      rewardCoins: 160 * scale,
+      rewardXp: 50,
+      iconPath: './assets/icons/gear_11.png',
+    },
+    {
+      id: `dc_iced_${dateKey}`,
+      title: 'Crystal Ice Specialist',
+      description: 'Serve 2 iced lattes, matchas, or cold brews.',
+      metric: 'iced',
+      target: 2,
+      rewardCoins: 175 * scale,
+      rewardXp: 55,
+      iconPath: './assets/icons/gear_10.png',
+    },
+    {
+      id: `dc_vip_${dateKey}`,
+      title: 'Gold Ticket Express',
+      description: 'Complete 1 timed VIP Gold Order from the order rail.',
+      metric: 'vipOrder',
+      target: 1,
+      rewardCoins: 240 * scale,
+      rewardXp: 75,
+      iconPath: './assets/icons/gear_12.png',
+    },
+  ];
+
+  // Always pick 3 distinct rotating contracts (first always accessible immediately)
+  const picks: DailyContract[] = [
+    { ...pool[0], progress: 0, claimed: false },
+    { ...pool[1 + (seed % 2)], progress: 0, claimed: false },
+    { ...pool[3 + ((seed >> 2) % 2)], progress: 0, claimed: false },
+  ];
+  return picks;
+}
 
 export function createDefaultSave(): GameSaveData {
   const equipmentLevels: Record<string, number> = {};
   for (const eq of EQUIPMENT_CATALOG) {
     equipmentLevels[eq.id] = 0;
   }
+  const today = getTodayDateKey();
   return {
     schemaVersion: CURRENT_SCHEMA,
     lastSavedAt: Date.now(),
@@ -70,6 +165,8 @@ export function createDefaultSave(): GameSaveData {
     claimedAchievements: [],
     dailyStreakDay: 0,
     lastDailyClaimDate: '',
+    dailyContractsDate: today,
+    dailyContracts: generateDailyContracts(today, 1),
     adsRemoved: false,
     onboardingCompleted: false,
     hasRatedApp: false,
@@ -79,13 +176,15 @@ export function createDefaultSave(): GameSaveData {
       perfectExtractions: 0,
       perfectPours: 0,
       icedServed: 0,
+      silkyGlides: 0,
+      vipOrdersServed: 0,
       maxCombo: 0,
       totalCoinsEarned: 45,
       totalUpgrades: 0,
       shiftsCompleted: 0,
     },
     settings: {
-      theme: 'light', // F7 Standard: Default Light Mode
+      theme: 'light',
       sfxEnabled: true,
       ambientEnabled: true,
       hapticsEnabled: true,
@@ -108,14 +207,17 @@ function sanitizeSave(raw: unknown): GameSaveData {
     }
   }
 
-  const unlockedVenue = Math.min(
-    VENUES_CATALOG.length - 1,
-    Math.floor(safeNum(r.unlockedVenueIndex, 0, 0)),
-  );
-  const currentVenue = Math.min(
-    unlockedVenue,
-    Math.floor(safeNum(r.currentVenueIndex, 0, 0)),
-  );
+  const unlockedVenue = Math.min(VENUES_CATALOG.length - 1, Math.floor(safeNum(r.unlockedVenueIndex, 0, 0)));
+  const currentVenue = Math.min(unlockedVenue, Math.floor(safeNum(r.currentVenueIndex, 0, 0)));
+  const today = getTodayDateKey();
+  const venueMult = VENUES_CATALOG[currentVenue]?.incomeMultiplier ?? 1;
+
+  let contracts: DailyContract[];
+  if (r.dailyContractsDate === today && Array.isArray(r.dailyContracts) && r.dailyContracts.length === 3) {
+    contracts = r.dailyContracts;
+  } else {
+    contracts = generateDailyContracts(today, venueMult);
+  }
 
   return {
     schemaVersion: CURRENT_SCHEMA,
@@ -131,6 +233,8 @@ function sanitizeSave(raw: unknown): GameSaveData {
       : [],
     dailyStreakDay: Math.floor(safeNum(r.dailyStreakDay, 0, 0)) % 7,
     lastDailyClaimDate: typeof r.lastDailyClaimDate === 'string' ? r.lastDailyClaimDate : '',
+    dailyContractsDate: today,
+    dailyContracts: contracts,
     adsRemoved: Boolean(r.adsRemoved),
     onboardingCompleted: Boolean(r.onboardingCompleted),
     hasRatedApp: Boolean(r.hasRatedApp),
@@ -140,6 +244,8 @@ function sanitizeSave(raw: unknown): GameSaveData {
       perfectExtractions: Math.floor(safeNum(r.stats?.perfectExtractions, 0)),
       perfectPours: Math.floor(safeNum(r.stats?.perfectPours, 0)),
       icedServed: Math.floor(safeNum(r.stats?.icedServed, 0)),
+      silkyGlides: Math.floor(safeNum(r.stats?.silkyGlides, 0)),
+      vipOrdersServed: Math.floor(safeNum(r.stats?.vipOrdersServed, 0)),
       maxCombo: Math.floor(safeNum(r.stats?.maxCombo, 0)),
       totalCoinsEarned: Math.floor(safeNum(r.stats?.totalCoinsEarned, def.coins)),
       totalUpgrades: Math.floor(safeNum(r.stats?.totalUpgrades, 0)),
@@ -152,14 +258,6 @@ function sanitizeSave(raw: unknown): GameSaveData {
       hapticsEnabled: r.settings?.hapticsEnabled !== false,
     },
   };
-}
-
-export function getTodayDateKey(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 export class SaveManager {
@@ -178,18 +276,12 @@ export class SaveManager {
 
   public async load(): Promise<{ offlineCoins: number; offlineSeconds: number }> {
     let loaded: GameSaveData | null = null;
-
-    // 1. Try Capacitor native Preferences first
     try {
       const res = await Preferences.get({ key: SAVE_KEY });
-      if (res.value) {
-        loaded = sanitizeSave(JSON.parse(res.value));
-      }
+      if (res.value) loaded = sanitizeSave(JSON.parse(res.value));
     } catch {
-      // Fall back to localStorage below
+      // fallback
     }
-
-    // 2. Fallback to localStorage primary or backup slot
     if (!loaded) {
       for (const k of [SAVE_KEY, BACKUP_KEY]) {
         try {
@@ -199,14 +291,13 @@ export class SaveManager {
             break;
           }
         } catch {
-          // Corrupt slot ignored, try backup
+          // ignore
         }
       }
     }
 
     this.data = loaded ?? createDefaultSave();
 
-    // Compute Offline Rewards from Cold Brew Tower + Express Bean Counter
     const now = Date.now();
     const elapsedSec = Math.max(0, Math.min(MAX_OFFLINE_SECONDS, Math.floor((now - this.data.lastSavedAt) / 1000)));
     const ratePerMin = this.getPassiveCoinsPerMinute();
@@ -217,7 +308,6 @@ export class SaveManager {
     this.data.lastSavedAt = now;
     await this.saveNow();
     this.notify();
-
     return { offlineCoins, offlineSeconds: elapsedSec };
   }
 
@@ -238,16 +328,14 @@ export class SaveManager {
       if (prev) localStorage.setItem(BACKUP_KEY, prev);
       localStorage.setItem(SAVE_KEY, payload);
     } catch {
-      // Storage quota ignored gracefully
+      // ignore
     }
     try {
       await Preferences.set({ key: SAVE_KEY, value: payload });
     } catch {
-      // Web fallback already written
+      // ignore
     }
   }
-
-  // ---- Progression & Economy Helpers ----
 
   public getCurrentVenue() {
     return VENUES_CATALOG[this.data.currentVenueIndex] ?? VENUES_CATALOG[0];
@@ -257,7 +345,6 @@ export class SaveManager {
     const towerLv = this.data.equipmentLevels['cold_brew_tower'] ?? 0;
     const convLv = this.data.equipmentLevels['ice_conveyor'] ?? 0;
     const venueBonus = this.getCurrentVenue().passiveBonus;
-    // Even at level 0 after serving 1 cup, small bean counter drip keeps returning players delighted
     const baseBeanCounter = this.data.stats.cupsServed > 0 ? 6 : 0;
     return Math.round((baseBeanCounter + towerLv * 18 + convLv * 26) * venueBonus);
   }
@@ -313,7 +400,13 @@ export class SaveManager {
     return unlocked.length > 0 ? unlocked : [DRINKS_CATALOG[0]];
   }
 
-  public computeCupPayout(basePrice: number, roast: 'light' | 'medium' | 'dark', qualityMult: number, comboMult: number): number {
+  public computeCupPayout(
+    basePrice: number,
+    roast: 'light' | 'medium' | 'dark',
+    qualityMult: number,
+    comboMult: number,
+    extraMult = 1.0,
+  ): number {
     const venueMult = this.getCurrentVenue().incomeMultiplier;
     const emLv = this.data.equipmentLevels['espresso_machine'] ?? 0;
     const milkLv = this.data.equipmentLevels['milk_matcha_station'] ?? 0;
@@ -321,7 +414,7 @@ export class SaveManager {
     const roastMult = 1 + roastLv * (roast === 'dark' ? 0.28 : 0.25);
     const equipMult = (1 + emLv * 0.18) * (1 + milkLv * 0.12);
     const vipMult = this.isVipRushActive() ? 2.0 : 1.0;
-    return Math.max(5, Math.round(basePrice * venueMult * equipMult * roastMult * qualityMult * comboMult * vipMult));
+    return Math.max(5, Math.round(basePrice * venueMult * equipMult * roastMult * qualityMult * comboMult * vipMult * extraMult));
   }
 
   public upgradeEquipment(id: string): boolean {
@@ -338,7 +431,6 @@ export class SaveManager {
   }
 
   public freeInstantEquipmentUpgrade(): string | null {
-    // Rewarded Ad: Instant Roaster/Station Upgrade on cheapest available upgrade!
     const candidates = EQUIPMENT_CATALOG
       .filter((e) => (this.data.equipmentLevels[e.id] ?? 0) < e.maxLevel)
       .sort((a, b) => getEquipmentCost(a, this.data.equipmentLevels[a.id] ?? 0) - getEquipmentCost(b, this.data.equipmentLevels[b.id] ?? 0));
@@ -368,6 +460,40 @@ export class SaveManager {
       return { changed: true, newlyUnlocked: true };
     }
     return { changed: false, newlyUnlocked: false };
+  }
+
+  // ---- Daily Barista Contracts (3 rotating micro-missions) ----
+  public advanceContract(metric: DailyContractMetric, delta = 1): DailyContract | null {
+    const today = getTodayDateKey();
+    if (this.data.dailyContractsDate !== today) {
+      this.data.dailyContractsDate = today;
+      this.data.dailyContracts = generateDailyContracts(today, this.getCurrentVenue().incomeMultiplier);
+    }
+    let newlyCompleted: DailyContract | null = null;
+    for (const c of this.data.dailyContracts) {
+      if (c.metric === metric && !c.claimed && c.progress < c.target) {
+        c.progress = Math.min(c.target, c.progress + delta);
+        if (c.progress >= c.target) {
+          newlyCompleted = c;
+        }
+      }
+    }
+    this.scheduleSave();
+    return newlyCompleted;
+  }
+
+  public getClaimableContracts(): DailyContract[] {
+    return this.data.dailyContracts.filter((c) => !c.claimed && c.progress >= c.target);
+  }
+
+  public claimContract(id: string): { coins: number; xp: number } | null {
+    const c = this.data.dailyContracts.find((x) => x.id === id);
+    if (!c || c.claimed || c.progress < c.target) return null;
+    c.claimed = true;
+    this.addCoins(c.rewardCoins);
+    this.addAromaXp(c.rewardXp);
+    this.scheduleSave();
+    return { coins: c.rewardCoins, xp: c.rewardXp };
   }
 
   // ---- Daily Rewards ----

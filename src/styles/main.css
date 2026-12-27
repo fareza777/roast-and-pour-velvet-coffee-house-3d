@@ -241,29 +241,173 @@ html[data-theme='dark'] .hud-lv {
 }
 
 /* ==========================================================================
-   ORDER TICKET (NANO BANANA LINEN TICKET WITH BRASS CLIP) & FLOW METER
+   3-TICKET BRASS ORDER RAIL & FLOW METER
    ========================================================================== */
 .bar-context-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 8px 10px 0;
+  padding: 6px 8px 0;
   margin-bottom: auto;
-  gap: 8px;
+  gap: 6px;
+}
+
+.order-rail-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.order-brass-rod {
+  position: absolute;
+  top: 7px;
+  left: 4px;
+  right: 4px;
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #f4d27c, #b57e22);
+  box-shadow: 0 2px 6px rgba(45, 31, 22, 0.35);
+  z-index: 0;
+}
+
+.order-rail-slots {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
 }
 
 .order-ticket {
   pointer-events: auto;
   position: relative;
-  width: 174px;
-  min-height: 108px;
-  padding: 22px 12px 10px;
+  width: 164px;
+  min-height: 102px;
+  padding: 20px 10px 8px;
   background-image: url('/assets/gui/ticket_order.png');
   background-size: 100% 100%;
   background-repeat: no-repeat;
   filter: drop-shadow(0 8px 16px rgba(45, 31, 22, 0.2));
-  color: #2d1f16; /* Always crisp dark roast ink on cream linen ticket */
+  color: #2d1f16;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.order-ticket.vip-gold {
+  filter: drop-shadow(0 0 12px rgba(240, 188, 66, 0.72));
+}
+
+.order-vip-ribbon {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f8d878, #c7881d);
+  color: #2c1705;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+}
+
+.vip-timer-track {
+  margin-top: 5px;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(140, 96, 28, 0.24);
+  overflow: hidden;
+}
+
+.vip-timer-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #d95d2b, #f0bc46);
+  transition: width 0.25s linear;
+}
+
+.queued-tickets-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+}
+
+.mini-ticket-btn {
+  width: 52px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-brass);
+  background: rgba(250, 245, 236, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(45, 31, 22, 0.18);
+  transition: transform 0.12s ease;
+}
+
+.mini-ticket-btn:active {
+  transform: scale(0.92);
+}
+
+.mini-ticket-btn.vip-gold {
+  border-color: #e4aa32;
+  background: linear-gradient(155deg, #fff7dd, #f3d27d);
+  box-shadow: 0 0 12px rgba(236, 178, 52, 0.6);
+}
+
+.mini-ticket-btn img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.mini-ticket-tag {
+  font-size: 7.5px;
+  font-weight: 900;
+  color: #5e3b12;
+  letter-spacing: 0.03em;
+}
+
+.swipe-serve-cue {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--ad-banner-height) + 214px);
+  transform: translateX(-50%);
+  z-index: 17;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, rgba(44, 98, 51, 0.92), rgba(72, 142, 67, 0.92));
+  border: 1.5px solid #f0ca6b;
+  color: #fff8eb;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 6px 16px rgba(25, 45, 22, 0.35);
+  animation: swipeNudge 1.15s ease-in-out infinite;
+  white-space: nowrap;
+}
+
+@keyframes swipeNudge {
+  0%, 100% { transform: translateX(-52%); opacity: 0.92; }
+  50% { transform: translateX(-44%); opacity: 1; }
+}
+
+.flow-badge.surge {
+  border-color: #ffcf56;
+  background: linear-gradient(145deg, #fff5ce, #f1b63e);
+  color: #2f1704;
+  box-shadow: 0 0 22px rgba(255, 198, 66, 0.85);
+  animation: surgePulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes surgePulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
 }
 
 .order-ticket.pop {

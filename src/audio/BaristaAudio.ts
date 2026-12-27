@@ -1,11 +1,12 @@
 /**
- * Roast & Pour: Velvet Coffee House 3D — Pure Barista ASMR Foley & Cafe Ambient Audio Engine.
+ * Roast & Pour: Velvet Coffee House 3D — Pure Barista ASMR Foley & Cafe Ambient Audio Engine (v1.1.0).
  *
  * STRICT SALAF COMPLIANCE:
  * - ZERO musical instruments, ZERO melodies, ZERO BGM chords or musical notes.
- * - 100% pure acoustic barista foley (ceramic cup clink, burr grinder whir, pressurized
- *   espresso steam hiss, liquid pouring trickle, ice cubes clinking in glass, cocoa shaker
- *   rustle, hinoki wood tray slide) and optional soft nature ambient (morning breeze / gentle rain).
+ * - 100% pure acoustic barista foley: ceramic clinks, burr grinder whir, solid brass tamper click,
+ *   9-bar espresso hiss, steam wand purge, bamboo chasen whisking, liquid pour trickle, crystal ice
+ *   clinks, cocoa shaker rustle, hinoki wood tray slide, slow Kyoto cold-brew droplet plink, and
+ *   optional morning courtyard breeze / gentle evening rain ambient.
  */
 
 export class BaristaAudio {
@@ -14,8 +15,8 @@ export class BaristaAudio {
   private sfxEnabled = true;
   private ambientEnabled = true;
   private isDarkTheme = false;
+  private lastWhiskAt = 0;
 
-  // Continuous looping foley voices
   private grindGain: GainNode | null = null;
   private grindFilter: BiquadFilterNode | null = null;
   private extractGain: GainNode | null = null;
@@ -55,7 +56,6 @@ export class BaristaAudio {
     const length = ctx.sampleRate * 3;
     const buf = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buf.getChannelData(0);
-    // Warm pink-tinted noise for realistic organic foley
     let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < length; i++) {
       const white = Math.random() * 2 - 1;
@@ -88,22 +88,18 @@ export class BaristaAudio {
       return { filter, gain };
     };
 
-    // 1. Gravelly burr coffee grinder bed
     const g = makeLoop('bandpass', 420, 1.8);
     this.grindFilter = g.filter;
     this.grindGain = g.gain;
 
-    // 2. Pressurized espresso extraction hiss + steam purr
     const e = makeLoop('bandpass', 2400, 1.2);
     this.extractFilter = e.filter;
     this.extractGain = e.gain;
 
-    // 3. Liquid pour trickle & microfoam swirl
     const p = makeLoop('bandpass', 1050, 2.4);
     this.pourFilter = p.filter;
     this.pourGain = p.gain;
 
-    // 4. Soft distant morning courtyard breeze (Light) / evening rain on glass (Dark)
     const a = makeLoop('lowpass', 620, 0.7);
     this.ambientFilter = a.filter;
     this.ambientGain = a.gain;
@@ -113,7 +109,7 @@ export class BaristaAudio {
     if (!this.ctx || !this.ambientGain || !this.ambientFilter) return;
     const now = this.ctx.currentTime;
     const targetGain = this.ambientEnabled ? (this.isDarkTheme ? 0.045 : 0.022) : 0.0001;
-    const targetFreq = this.isDarkTheme ? 1150 : 480; // Rain on glass vs gentle breeze
+    const targetFreq = this.isDarkTheme ? 1150 : 480;
     this.ambientGain.gain.cancelScheduledValues(now);
     this.ambientGain.gain.setTargetAtTime(targetGain, now, 0.35);
     this.ambientFilter.frequency.setTargetAtTime(targetFreq, now, 0.4);
@@ -125,11 +121,8 @@ export class BaristaAudio {
     const vol = active && this.sfxEnabled ? 0.16 : 0.0001;
     this.grindGain.gain.setTargetAtTime(vol, now, 0.05);
     if (active) {
-      // Subtle mechanical burr pitch-grain shift as beans crush finer
       this.grindFilter.frequency.setTargetAtTime(360 + progress * 240 + Math.random() * 55, now, 0.04);
-      if (Math.random() < 0.32) {
-        this.playBeanCrackle();
-      }
+      if (Math.random() < 0.32) this.playBeanCrackle();
     }
   }
 
@@ -151,6 +144,64 @@ export class BaristaAudio {
     src.start(now, Math.random() * 2.2, 0.032);
   }
 
+  /** Solid brushed-brass calibrated tamper press thud + crisp mechanical latch click! */
+  public playTamperClick(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Low dry wooden-basket tamp thump
+    const thudSrc = ctx.createBufferSource();
+    thudSrc.buffer = this.noiseBuffer;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 320;
+    const thudGain = ctx.createGain();
+    thudGain.gain.setValueAtTime(0.22, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.075);
+    thudSrc.connect(lp);
+    lp.connect(thudGain);
+    thudGain.connect(ctx.destination);
+    thudSrc.start(now, Math.random() * 1.5, 0.08);
+
+    // Crisp spring-calibrated tamper click 35ms later
+    const clickSrc = ctx.createBufferSource();
+    clickSrc.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 3900;
+    bp.Q.value = 16;
+    const clickGain = ctx.createGain();
+    clickGain.gain.setValueAtTime(0.14, now + 0.035);
+    clickGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.075);
+    clickSrc.connect(bp);
+    bp.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickSrc.start(now + 0.035, Math.random() * 1.8, 0.045);
+  }
+
+  /** Gentle brisk bamboo-chasen whisking froth swish against ceramic chawan bowl. */
+  public playBambooWhiskTick(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastWhiskAt < 95) return;
+    this.lastWhiskAt = nowMs;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1950 + Math.random() * 550;
+    bp.Q.value = 3.2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.085, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.075);
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now, Math.random() * 2.0, 0.08);
+  }
+
   public setExtractActive(active: boolean, pressureNorm = 0.5): void {
     if (!this.ctx || !this.extractGain || !this.extractFilter) return;
     const now = this.ctx.currentTime;
@@ -167,12 +218,10 @@ export class BaristaAudio {
     const vol = active && this.sfxEnabled ? 0.14 : 0.0001;
     this.pourGain.gain.setTargetAtTime(vol, now, 0.06);
     if (active) {
-      // Acoustic cup cavity resonance rises subtly as vessel fills!
       this.pourFilter.frequency.setTargetAtTime(720 + fillProgress * 1250 + Math.random() * 90, now, 0.05);
     }
   }
 
-  /** Crisp non-melodic ceramic saucer tap (short damped physical click). */
   public playCeramicClink(strength = 1.0): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;
@@ -192,14 +241,12 @@ export class BaristaAudio {
     src.start(now, Math.random() * 2.0, 0.06);
   }
 
-  /** Crisp ice cube splash & glass clink inside iced lattes / cold brews. */
   public playIceClink(): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    // Double short high-Q glass tick + micro splash
     for (let i = 0; i < 2; i++) {
-      const t = now + i * 0.055;
+      const t = now + i * 0.05;
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const flt = ctx.createBiquadFilter();
@@ -207,7 +254,7 @@ export class BaristaAudio {
       flt.frequency.value = 4600 + i * 700 + Math.random() * 400;
       flt.Q.value = 18.0;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.14 - i * 0.04, t);
+      gain.gain.setValueAtTime(0.15 - i * 0.04, t);
       gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
       src.connect(flt);
       flt.connect(gain);
@@ -216,13 +263,12 @@ export class BaristaAudio {
     }
   }
 
-  /** Soft brass shaker rustle for cocoa/cardamom/pistachio dusting. */
   public playGarnishShake(): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     for (let i = 0; i < 3; i++) {
-      const t = now + i * 0.07;
+      const t = now + i * 0.065;
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const flt = ctx.createBiquadFilter();
@@ -238,8 +284,7 @@ export class BaristaAudio {
     }
   }
 
-  /** Smooth hinoki wood friction slide + mechanical brass pickup chute latch. */
-  public playTraySlide(): void {
+  public playTraySlide(silkyGlide = false): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -248,7 +293,7 @@ export class BaristaAudio {
     const flt = ctx.createBiquadFilter();
     flt.type = 'bandpass';
     flt.frequency.setValueAtTime(520, now);
-    flt.frequency.exponentialRampToValueAtTime(980, now + 0.34);
+    flt.frequency.exponentialRampToValueAtTime(silkyGlide ? 1280 : 980, now + 0.34);
     flt.Q.value = 1.6;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
@@ -258,11 +303,9 @@ export class BaristaAudio {
     flt.connect(gain);
     gain.connect(ctx.destination);
     src.start(now, Math.random() * 1.5, 0.45);
-    // Crisp ceramic settle click at chute arrival
-    window.setTimeout(() => this.playCeramicClink(0.85), 340);
+    window.setTimeout(() => this.playCeramicClink(silkyGlide ? 1.05 : 0.85), 320);
   }
 
-  /** Pressurized brass lever snap + soft steam puff when hitting Velvet Crema Zone! */
   public playSteamPuff(): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;
@@ -281,7 +324,27 @@ export class BaristaAudio {
     src.start(now, Math.random() * 2.0, 0.26);
   }
 
-  /** Tactile brass coin counter clink (non-musical dry percussive metal tap). */
+  /** Ultra-gentle distant cold-brew tower droplet plink (pure acoustic water drip). */
+  public playColdBrewDrip(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.ambientEnabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, now);
+    bp.frequency.exponentialRampToValueAtTime(2200, now + 0.032);
+    bp.Q.value = 18;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.025, now);
+    gain.gain.exponentialRampToValueAtTime(0.0003, now + 0.038);
+    src.connect(bp);
+    bp.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now, Math.random() * 2.0, 0.04);
+  }
+
   public playCoinTap(count = 3): void {
     if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
     const ctx = this.ctx;

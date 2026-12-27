@@ -10,7 +10,11 @@ import {
   getEquipmentCost,
 } from '../data/gameCatalog';
 import { CafeScene, type BaristaStage } from '../engine/CafeScene';
-import { BaristaController, type CupServedEvent } from '../game/BaristaController';
+import {
+  BaristaController,
+  type CupServedEvent,
+  type OrderTicketItem,
+} from '../game/BaristaController';
 import { AdMobService } from '../services/AdMobService';
 import { BillingService, REMOVE_ADS_PRODUCT } from '../services/BillingService';
 import { HapticsService } from '../services/HapticsService';
@@ -47,6 +51,10 @@ export class AppUI {
   private themeGlyph = document.getElementById('theme-glyph')!;
 
   private orderTicket = document.getElementById('order-ticket-card')!;
+  private orderVipRibbon = document.getElementById('order-vip-ribbon')!;
+  private orderVipTrack = document.getElementById('order-vip-timer-track')!;
+  private orderVipFill = document.getElementById('order-vip-timer-fill')!;
+  private queuedTicketsCol = document.getElementById('queued-tickets-col')!;
   private orderDrinkIcon = document.getElementById('order-drink-icon') as HTMLImageElement;
   private orderTagTemp = document.getElementById('order-tag-temp')!;
   private orderTagRoast = document.getElementById('order-tag-roast')!;
@@ -55,6 +63,7 @@ export class AppUI {
   private orderShiftCount = document.getElementById('order-shift-count')!;
 
   private flowBadge = document.getElementById('flow-badge')!;
+  private flowLabel = document.getElementById('flow-label')!;
   private flowMultVal = document.getElementById('flow-mult-val')!;
   private flowDots = document.getElementById('flow-dots')!;
   private vipBtn = document.getElementById('btn-vip-rush')!;
@@ -62,6 +71,7 @@ export class AppUI {
 
   private calloutStage = document.getElementById('callout-stage')!;
   private floatNumbers = document.getElementById('float-numbers-layer')!;
+  private swipeCue = document.getElementById('swipe-serve-cue')!;
   private pressureWrap = document.getElementById('pressure-gauge-wrap')!;
   private pressureNeedle = document.getElementById('pressure-needle')!;
   private pressureNum = document.getElementById('pressure-bar-num')!;
@@ -82,7 +92,11 @@ export class AppUI {
   private activeModal: ModalId | null = null;
   private menuCategoryFilter: DrinkCategory | 'all' = 'all';
   private onboardingStep = 0;
-  private vipTimerHandle = 0;
+
+  // Swipe-to-Serve gesture tracking
+  private swipeStartX = 0;
+  private swipeStartT = 0;
+  private swipeTracking = false;
 
   constructor(save: SaveManager, scene: CafeScene, audio: BaristaAudio, controller: BaristaController) {
     this.save = save;
@@ -91,7 +105,7 @@ export class AppUI {
     this.controller = controller;
     this.bindEvents();
     this.save.subscribe(() => this.refreshHud());
-    this.vipTimerHandle = window.setInterval(() => this.refreshVipButton(), 1000);
+    window.setInterval(() => this.tickTimers(), 250);
   }
 
   public showHud(): void {
@@ -115,25 +129,58 @@ export class AppUI {
   }
 
   private bindEvents(): void {
-    // 1-Finger Tactile Barista Control: hold button OR hold directly anywhere on the 3D café counter!
     const sceneRoot = document.getElementById('scene-root')!;
-    const bindHoldSurface = (el: HTMLElement) => {
-      el.addEventListener('pointerdown', (e) => {
-        if (this.activeModal) return;
-        e.preventDefault();
+
+    // Hold Button (1-finger press & release)
+    this.actionBtn.addEventListener('pointerdown', (e) => {
+      if (this.activeModal) return;
+      e.preventDefault();
+      this.actionBtn.classList.add('pressed');
+      this.controller.setHold(true);
+    });
+
+    // Direct 3D Counter Interaction: Hold for Grind/Brew/Pour OR Swipe Right on Stage 4 to launch hinoki tray!
+    sceneRoot.addEventListener('pointerdown', (e) => {
+      if (this.activeModal) return;
+      e.preventDefault();
+      if (this.controller.getStage() === 'garnish') {
+        this.swipeTracking = true;
+        this.swipeStartX = e.clientX;
+        this.swipeStartT = performance.now();
+      } else {
         this.actionBtn.classList.add('pressed');
         this.controller.setHold(true);
-      });
-    };
-    bindHoldSurface(this.actionBtn);
-    bindHoldSurface(sceneRoot);
+      }
+    });
 
-    const releaseHold = () => {
+    sceneRoot.addEventListener('pointermove', (e) => {
+      if (!this.swipeTracking || this.controller.getStage() !== 'garnish') return;
+      const dx = e.clientX - this.swipeStartX;
+      if (dx > 52) {
+        this.swipeTracking = false;
+        const dtSec = Math.max(0.06, (performance.now() - this.swipeStartT) / 1000);
+        const vel = dx / dtSec;
+        this.controller.triggerSwipeServe(vel);
+      }
+    });
+
+    const releaseHold = (e?: PointerEvent) => {
+      if (this.swipeTracking && this.controller.getStage() === 'garnish') {
+        const dx = e ? e.clientX - this.swipeStartX : 0;
+        this.swipeTracking = false;
+        if (dx > 28) {
+          const dtSec = Math.max(0.08, (performance.now() - this.swipeStartT) / 1000);
+          this.controller.triggerSwipeServe(dx / dtSec);
+        } else {
+          // Gentle tap on tray still serves smoothly
+          this.controller.setHold(true);
+        }
+      }
       this.actionBtn.classList.remove('pressed');
       this.controller.setHold(false);
     };
     window.addEventListener('pointerup', releaseHold);
-    window.addEventListener('pointercancel', releaseHold);
+    window.addEventListener('pointercancel', () => releaseHold());
 
     // Quick Header Actions
     document.getElementById('btn-quick-theme')!.addEventListener('click', () => {
@@ -149,7 +196,6 @@ export class AppUI {
     document.getElementById('btn-open-settings')!.addEventListener('click', () => this.openModal('settings'));
     document.getElementById('btn-open-venues')!.addEventListener('click', () => this.openModal('venues'));
 
-    // Bottom Navigation Dock
     document.querySelectorAll<HTMLButtonElement>('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.audio.unlock();
@@ -159,7 +205,6 @@ export class AppUI {
       });
     });
 
-    // VIP Morning Rush Opt-In Rewarded Boost
     this.vipBtn.addEventListener('click', async () => {
       this.audio.unlock();
       this.audio.playCeramicClink(0.7);
@@ -178,7 +223,6 @@ export class AppUI {
       }
     });
 
-    // Modal Closing
     document.getElementById('btn-close-modal')!.addEventListener('click', () => this.closeModal());
     this.modalBackdrop.addEventListener('click', (e) => {
       if (e.target === this.modalBackdrop && this.activeModal !== 'onboarding') {
@@ -189,53 +233,100 @@ export class AppUI {
 
   // ---- Gameplay HUD Callbacks ----
 
-  public onOrderChanged(drink: DrinkRecipe, shiftCup: number): void {
+  public onQueueChanged(queue: OrderTicketItem[], activeIndex: number, shiftCup: number): void {
+    const active = queue[activeIndex] ?? queue[0];
+    if (!active) return;
+    const drink = active.drink;
+
     this.orderDrinkIcon.src = drink.iconPath;
     this.orderDrinkName.textContent = drink.name;
     this.orderTagTemp.textContent = drink.isIced ? 'ICED' : 'HOT';
     this.orderTagTemp.className = `order-chip ${drink.isIced ? 'iced' : ''}`;
     this.orderTagRoast.textContent = drink.roast.toUpperCase();
-    const est = this.save.computeCupPayout(drink.basePrice, drink.roast, 1.25, this.controller.getFlowMultiplier());
+    const vipMult = active.isVipGold ? 2.0 : 1.0;
+    const est = this.save.computeCupPayout(drink.basePrice, drink.roast, 1.25, this.controller.getFlowMultiplier(), vipMult);
     this.orderPriceEst.textContent = formatNum(est);
     this.orderShiftCount.textContent = `Cup ${shiftCup}/5`;
+
+    this.orderTicket.classList.toggle('vip-gold', active.isVipGold);
+    this.orderVipRibbon.classList.toggle('hidden', !active.isVipGold);
+    this.orderVipTrack.classList.toggle('hidden', !active.isVipGold);
 
     this.orderTicket.classList.remove('pop');
     void this.orderTicket.offsetWidth;
     this.orderTicket.classList.add('pop');
+
+    // Render 2 selectable queued mini-tickets hanging on the brass rail
+    this.queuedTicketsCol.innerHTML = queue
+      .map((item, idx) => {
+        if (idx === activeIndex) return '';
+        return `
+          <button type="button" class="mini-ticket-btn ${item.isVipGold ? 'vip-gold' : ''}" data-ticket-idx="${idx}" title="Switch to ${item.drink.name}">
+            <img src="${item.drink.iconPath}" alt="${item.drink.name}" />
+            <span class="mini-ticket-tag">${item.isVipGold ? 'VIP 2x' : item.drink.isIced ? 'ICED' : 'NEXT'}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    this.queuedTicketsCol.querySelectorAll<HTMLButtonElement>('[data-ticket-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.ticketIdx);
+        this.controller.selectOrderTicket(idx);
+      });
+    });
   }
 
-  public onStageChanged(stage: BaristaStage, drink: DrinkRecipe): void {
+  public onStageChanged(stage: BaristaStage, drink: DrinkRecipe, iceDroppedCount: number): void {
     const order: BaristaStage[] = ['grind', 'extract', 'pour', 'garnish'];
-    const curIdx = order.indexOf(stage === 'sliding' ? 'garnish' : stage);
+    const mapped = stage === 'ice' ? 'pour' : stage === 'sliding' ? 'garnish' : stage;
+    const curIdx = order.indexOf(mapped);
     this.stageSteps.querySelectorAll<HTMLElement>('.step-dot').forEach((el, idx) => {
       el.classList.toggle('active', idx === curIdx);
       el.classList.toggle('done', idx < curIdx);
     });
 
-    this.pressureWrap.classList.toggle('hidden', stage !== 'extract');
+    // Show brass pressure gauge ONLY for espresso pressure extraction (Matcha & Pour-over use linear sweet-zone bar!)
+    const showGauge = stage === 'extract' && (drink.category === 'espresso' || drink.category === 'signature');
+    this.pressureWrap.classList.toggle('hidden', !showGauge);
     this.stageSweetZone.classList.toggle('hidden', stage !== 'extract' && stage !== 'pour');
+    this.swipeCue.classList.toggle('hidden', stage !== 'garnish');
 
     this.actionBtn.classList.remove('style-brass', 'style-ceramic', 'style-matcha');
     if (stage === 'grind') {
       this.actionBtn.classList.add('style-ceramic');
-      this.actionTitle.textContent = 'HOLD TO GRIND BEANS';
+      this.actionTitle.textContent = drink.category === 'matcha_tea' ? 'HOLD TO SIFT MATCHA' : 'HOLD TO GRIND & TAMP';
       this.actionHint.textContent = `Fresh ${drink.roast} roast into brass portafilter`;
     } else if (stage === 'extract') {
-      this.actionBtn.classList.add('style-brass');
-      this.actionTitle.textContent = 'HOLD LEVER · RELEASE IN GREEN';
-      this.actionHint.textContent = 'Hit 8.5–9.8 bar for Velvet Crema!';
+      if (drink.category === 'matcha_tea') {
+        this.actionBtn.classList.add('style-matcha');
+        this.actionTitle.textContent = 'HOLD TO BAMBOO WHISK!';
+        this.actionHint.textContent = 'Whip emerald jade microfoam into the green zone';
+      } else if (drink.category === 'arabic_spiced' || drink.category === 'cold_brew') {
+        this.actionBtn.classList.add('style-brass');
+        this.actionTitle.textContent = 'HOLD FOR SPIRAL BLOOM';
+        this.actionHint.textContent = 'Release in the golden bloom zone for peak aroma';
+      } else {
+        this.actionBtn.classList.add('style-brass');
+        this.actionTitle.textContent = 'HOLD LEVER · RELEASE IN GREEN';
+        this.actionHint.textContent = 'Hit 8.5–9.8 bar for Velvet Crema!';
+      }
+    } else if (stage === 'ice') {
+      this.actionBtn.classList.add('style-ceramic');
+      this.actionTitle.textContent = `TAP TO DROP CRYSTAL ICE (${iceDroppedCount}/3)`;
+      this.actionHint.textContent = 'Tap 3x or hold to splash translucent cubes into glass';
     } else if (stage === 'pour') {
       this.actionBtn.classList.add(drink.category === 'matcha_tea' ? 'style-matcha' : 'style-ceramic');
-      this.actionTitle.textContent = drink.isIced ? 'HOLD TO POUR OVER ICE' : 'HOLD TO POUR VELVET LAYER';
-      this.actionHint.textContent = 'Release in the golden rim zone for Perfect Pour';
+      this.actionTitle.textContent = drink.isIced ? 'HOLD TO LAYER OVER ICE' : 'HOLD TO POUR LATTE ART';
+      this.actionHint.textContent = 'Bloom botanical microfoam in the golden rim zone';
     } else if (stage === 'garnish') {
       this.actionBtn.classList.add('style-matcha');
-      this.actionTitle.textContent = `TAP: ${drink.garnishLabel.toUpperCase()} & SLIDE!`;
-      this.actionHint.textContent = 'Dust garnish & slide hinoki tray to pickup chute';
+      this.actionTitle.textContent = `SWIPE TRAY → OR TAP ${drink.garnishLabel.toUpperCase()}`;
+      this.actionHint.textContent = 'Swipe right across tray for +15% Silky Glide Bonus!';
     } else {
       this.actionBtn.classList.add('style-brass');
-      this.actionTitle.textContent = 'SERVING ON HINOKI TRAY...';
-      this.actionHint.textContent = 'Gliding down the brass express rail';
+      this.actionTitle.textContent = 'GLIDING ON HINOKI TRAY...';
+      this.actionHint.textContent = 'Delivering cleanly down the brass express rail';
     }
   }
 
@@ -244,7 +335,6 @@ export class AppUI {
     if (stage === 'extract') {
       this.stageSweetZone.style.left = `${(sweetMin * 100).toFixed(1)}%`;
       this.stageSweetZone.style.width = `${((sweetMax - sweetMin) * 100).toFixed(1)}%`;
-      // Gauge needle rotates -135deg (0 bar) to +135deg (12 bar)
       const deg = -135 + (pressureBar / 12) * 270;
       this.pressureNeedle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
       this.pressureNum.textContent = pressureBar.toFixed(1);
@@ -264,36 +354,53 @@ export class AppUI {
     window.setTimeout(() => img.remove(), 1400);
   }
 
-  public onComboChanged(streak: number, mult: number): void {
+  public onComboChanged(streak: number, mult: number, surgeSec: number): void {
     this.flowMultVal.textContent = `${mult}x`;
-    this.flowBadge.classList.toggle('golden', mult >= 2);
+    this.flowBadge.classList.toggle('golden', mult >= 2 && surgeSec <= 0);
+    this.flowBadge.classList.toggle('surge', surgeSec > 0);
+    this.flowLabel.textContent = surgeSec > 0 ? `SURGE ${surgeSec}s` : 'FLOW';
     const dots = this.flowDots.querySelectorAll('span');
     dots.forEach((d, idx) => d.classList.toggle('lit', idx < Math.min(4, streak)));
   }
 
   public onCupServed(ev: CupServedEvent): void {
-    // Floating custom-lettered coin burst tag
     const tag = document.createElement('div');
     tag.className = 'float-coin-tag';
-    tag.innerHTML = `<img src="./assets/icons/gear_12.png" alt="" /><span>+${formatNum(ev.coinsEarned)}</span>`;
+    const bonusText = ev.wasVipGold ? ' VIP 2x!' : ev.silkyGlide ? ' SILKY!' : '';
+    tag.innerHTML = `<img src="./assets/icons/gear_12.png" alt="" /><span>+${formatNum(ev.coinsEarned)}${bonusText}</span>`;
     this.floatNumbers.appendChild(tag);
-    window.setTimeout(() => tag.remove(), 1300);
+    window.setTimeout(() => tag.remove(), 1350);
 
-    if (ev.leveledUp) {
+    if (ev.completedContract) {
+      this.toast(`Daily Contract Complete: ${ev.completedContract.title}! Claim in Rewards.`);
+    } else if (ev.leveledUp) {
       this.toast(`Barista Level ${this.save.data.baristaLevel}! New specialty recipes unlocked!`);
     }
 
     const claimables = this.save.getClaimableAchievements();
-    if (claimables.length > 0) {
+    if (claimables.length > 0 && !ev.completedContract) {
       this.toast(`Achievement ready: ${claimables[0].title}! Open Rewards to claim.`);
     }
 
     if (ev.shiftCompleted) {
       window.setTimeout(() => {
-        if (!this.activeModal) {
-          this.openShiftCompleteModal();
-        }
+        if (!this.activeModal) this.openShiftCompleteModal();
       }, 950);
+    }
+  }
+
+  private tickTimers(): void {
+    this.refreshVipButton();
+    const surgeSec = this.controller.getAromaSurgeRemainSec();
+    const mult = this.controller.getFlowMultiplier();
+    this.flowBadge.classList.toggle('surge', surgeSec > 0);
+    this.flowBadge.classList.toggle('golden', mult >= 2 && surgeSec <= 0);
+    this.flowLabel.textContent = surgeSec > 0 ? `SURGE ${surgeSec}s` : 'FLOW';
+
+    const active = this.controller.getActiveOrder();
+    if (active?.isVipGold && active.expiresAt > 0) {
+      const pct = Math.max(0, Math.min(100, ((active.expiresAt - Date.now()) / active.totalDurationMs) * 100));
+      this.orderVipFill.style.width = `${pct.toFixed(1)}%`;
     }
   }
 
@@ -309,10 +416,11 @@ export class AppUI {
     const xpPct = Math.min(100, Math.round((d.aromaXp / Math.max(1, this.save.getXpForNextLevel())) * 100));
     this.xpFill.style.width = `${xpPct}%`;
 
-    // Safe-area AdMob Banner slot visibility
     this.adBannerSlot.classList.toggle('removed', d.adsRemoved);
 
-    // Notification pips on bottom nav dock
+    // Keep 3D Equipment Visual Evolution synchronized live!
+    this.scene.syncEquipmentVisuals(d.equipmentLevels);
+
     const canAffordUpgrade = EQUIPMENT_CATALOG.some((eq) => {
       const lv = d.equipmentLevels[eq.id] ?? 0;
       return lv < eq.maxLevel && d.coins >= getEquipmentCost(eq, lv);
@@ -323,7 +431,10 @@ export class AppUI {
     const canUnlockVenue = Boolean(nextVenue && d.coins >= nextVenue.unlockCoins);
     document.getElementById('badge-venues')!.classList.toggle('hidden', !canUnlockVenue);
 
-    const hasRewards = this.save.canClaimDailyReward() || this.save.getClaimableAchievements().length > 0;
+    const hasRewards =
+      this.save.canClaimDailyReward() ||
+      this.save.getClaimableContracts().length > 0 ||
+      this.save.getClaimableAchievements().length > 0;
     document.getElementById('badge-rewards')!.classList.toggle('hidden', !hasRewards);
 
     this.refreshVipButton();
@@ -408,7 +519,7 @@ export class AppUI {
         <img class="kraft-card-icon" src="./assets/icons/gear_02.png" alt="Instant Boost" />
         <div class="kraft-card-info">
           <div class="kraft-card-title">Instant Roaster Upgrade</div>
-          <div class="kraft-card-desc">Watch a short opt-in video for 1 free upgrade level on your bar equipment.</div>
+          <div class="kraft-card-desc">Watch a short opt-in video for 1 free upgrade level on your 3D bar equipment.</div>
         </div>
         <button class="pill-btn matcha" id="btn-free-upgrade">FREE +1</button>
       </div>
@@ -419,6 +530,7 @@ export class AppUI {
       btn.addEventListener('click', () => {
         const id = btn.dataset.upgradeId!;
         if (this.save.upgradeEquipment(id)) {
+          this.scene.syncEquipmentVisuals(this.save.data.equipmentLevels);
           this.audio.playCoinTap(3);
           HapticsService.success();
           this.renderUpgradesModal();
@@ -431,6 +543,7 @@ export class AppUI {
       if (ok) {
         const upgraded = this.save.freeInstantEquipmentUpgrade();
         if (upgraded) {
+          this.scene.syncEquipmentVisuals(this.save.data.equipmentLevels);
           this.audio.playCoinTap(4);
           this.toast(`Upgraded ${upgraded} +1 Level!`);
           this.renderUpgradesModal();
@@ -460,7 +573,7 @@ export class AppUI {
 
     this.modalBody.innerHTML = `
       <p class="justified-text">
-        Every recipe in Velvet Coffee House is 100% halal specialty coffee, ceremonial matcha, single-origin pour-over, or botanical milk tea served in its own sculpted ceramic or borosilicate glass vessel. Tap any unlocked drink to brew it next.
+        Every recipe in Velvet Coffee House is 100% halal specialty coffee, ceremonial matcha, single-origin pour-over, or botanical milk tea served in its own sculpted ceramic or borosilicate glass vessel with tailored brewing craft. Tap any unlocked drink to brew it next.
       </p>
       <div class="tab-strip">
         ${filters.map(([k, label]) => `<button class="tab-chip ${this.menuCategoryFilter === k ? 'active' : ''}" data-cat="${k}">${label}</button>`).join('')}
@@ -503,11 +616,19 @@ export class AppUI {
 
   private renderDrinkDetailCard(dr: DrinkRecipe): void {
     this.modalTitle.textContent = dr.name;
+    const craftMethod =
+      dr.category === 'matcha_tea'
+        ? 'Bamboo Chasen Whisk'
+        : dr.category === 'arabic_spiced'
+          ? 'Brass Dallah Pour'
+          : dr.category === 'cold_brew'
+            ? 'Gooseneck Spiral Bloom'
+            : '9-Bar Brass Espresso';
     this.modalBody.innerHTML = `
       <div style="text-align:center;">
         <img src="${dr.iconPath}" alt="${dr.name}" style="width:116px;height:116px;object-fit:contain;" />
         <div style="font-size:11.5px;font-weight:700;opacity:0.78;margin-top:4px;">
-          ${dr.isIced ? 'Chilled Over Crystal Ice' : 'Served Steaming Hot'} · ${dr.roast.toUpperCase()} ROAST · ${dr.garnishLabel}
+          ${craftMethod} · ${dr.isIced ? 'Crystal Ice' : 'Steaming Hot'} · ${dr.garnishLabel}
         </div>
       </div>
       <p class="justified-text">${dr.tastingNote}</p>
@@ -529,7 +650,7 @@ export class AppUI {
     const d = this.save.data;
     this.modalBody.innerHTML = `
       <p class="justified-text">
-        Expand your specialty craft across five architectural spaces. Each newly unlocked venue permanently multiplies both handcrafted cup tips and passive Cold-Brew offline revenue while transforming your 3D coffee bar.
+        Expand your specialty craft across five distinct 3D architectural spaces — from bamboo shoji screens and botanical glasshouse arches to travertine coastal pergolas and a monumental brushed-brass flagship chandelier.
       </p>
       ${VENUES_CATALOG.map((v) => {
         const isCurrent = d.currentVenueIndex === v.index;
@@ -585,9 +706,28 @@ export class AppUI {
   }
 
   private renderRewardsModal(): void {
-    this.modalTitle.textContent = 'Daily Rewards & Achievements';
+    this.modalTitle.textContent = 'Rewards & Daily Contracts';
     const canClaim = this.save.canClaimDailyReward();
     const todayIdx = this.save.data.dailyStreakDay % 7;
+
+    const contractsHtml = this.save.data.dailyContracts
+      .map((c) => {
+        const ready = !c.claimed && c.progress >= c.target;
+        return `
+          <div class="kraft-card">
+            <img class="kraft-card-icon" src="${c.iconPath}" alt="${c.title}" />
+            <div class="kraft-card-info">
+              <div class="kraft-card-title">${c.title}</div>
+              <div class="kraft-card-desc">${c.description}</div>
+              <div class="kraft-card-stat">${c.progress}/${c.target} · +${formatNum(c.rewardCoins)} Coins · +${c.rewardXp} XP</div>
+            </div>
+            <button class="pill-btn ${ready ? 'matcha' : 'ceramic'}" data-contract-id="${c.id}" ${!ready ? 'disabled' : ''}>
+              ${c.claimed ? 'DONE' : ready ? 'CLAIM' : `${Math.round((c.progress / c.target) * 100)}%`}
+            </button>
+          </div>
+        `;
+      })
+      .join('');
 
     const dailyHtml = DAILY_REWARDS_CATALOG.map((item, idx) => {
       const isToday = idx === todayIdx && canClaim;
@@ -621,6 +761,9 @@ export class AppUI {
     }).join('');
 
     this.modalBody.innerHTML = `
+      <h3 style="font-family:Georgia,serif;font-size:15px;">Daily Barista Contracts</h3>
+      ${contractsHtml}
+      <h3 style="font-family:Georgia,serif;font-size:15px;margin-top:4px;">7-Day Daily Rewards</h3>
       <div class="daily-grid">${dailyHtml}</div>
       ${
         canClaim
@@ -633,6 +776,18 @@ export class AppUI {
       <h3 style="font-family:Georgia,serif;font-size:15px;margin-top:4px;">Barista Achievements</h3>
       ${achHtml}
     `;
+
+    this.modalBody.querySelectorAll<HTMLButtonElement>('[data-contract-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const res = this.save.claimContract(btn.dataset.contractId!);
+        if (res) {
+          this.audio.playCoinTap(4);
+          HapticsService.success();
+          this.toast(`Contract claimed: +${formatNum(res.coins)} coins & +${res.xp} XP!`);
+          this.renderRewardsModal();
+        }
+      });
+    });
 
     document.getElementById('btn-claim-daily-1x')?.addEventListener('click', () => {
       const r = this.save.claimDailyReward(1);
@@ -683,7 +838,7 @@ export class AppUI {
       <div class="setting-row">
         <div class="setting-row-label">
           <strong>Barista ASMR Foley SFX</strong>
-          <span>Grinder, espresso extraction, steam, ice &amp; ceramic clinks (Zero Music)</span>
+          <span>Grinder, brass tamper, 9-bar steam, bamboo whisk, ice &amp; tray glide (Zero Music)</span>
         </div>
         <button class="toggle-switch ${s.sfxEnabled ? 'on' : ''}" id="tgl-sfx" aria-label="Toggle Foley SFX"></button>
       </div>
@@ -691,7 +846,7 @@ export class AppUI {
       <div class="setting-row">
         <div class="setting-row-label">
           <strong>Cafe Nature Ambient</strong>
-          <span>Soft morning breeze (Light) or distant rain on glass (Dark)</span>
+          <span>Morning breeze &amp; slow cold-brew drip (Light) or gentle rain (Dark)</span>
         </div>
         <button class="toggle-switch ${s.ambientEnabled ? 'on' : ''}" id="tgl-ambient" aria-label="Toggle Ambient"></button>
       </div>
@@ -699,7 +854,7 @@ export class AppUI {
       <div class="setting-row">
         <div class="setting-row-label">
           <strong>Tactile Haptics</strong>
-          <span>Subtle pulse feedback on grind, Velvet Crema &amp; tray delivery</span>
+          <span>Subtle pulse feedback on tamp, Velvet Crema &amp; tray delivery</span>
         </div>
         <button class="toggle-switch ${s.hapticsEnabled ? 'on' : ''}" id="tgl-haptics" aria-label="Toggle Haptics"></button>
       </div>
@@ -813,7 +968,7 @@ export class AppUI {
         Version ${APP_META.version} · Engineered by ${APP_META.developer}
       </div>
       <p class="justified-text">
-        Roast &amp; Pour: Velvet Coffee House 3D is crafted by F7 Developer as a serene, tactile specialty coffee, Arabic qahwa, and ceremonial matcha simulation. Every espresso machine, borosilicate carafe, pale hinoki wood counter, and collection of fifty-two ceramic and glass vessels is modeled and lightmap-baked in Blender and rendered in real time at sixty frames per second with custom layered liquid shaders.
+        Roast &amp; Pour: Velvet Coffee House 3D is crafted by F7 Developer as a serene, tactile specialty coffee, Arabic qahwa, and ceremonial matcha simulation. Every espresso machine, borosilicate carafe, pale hinoki wood counter, and collection of fifty-two ceramic and glass vessels is modeled and lightmap-baked in Blender and rendered in real time at sixty frames per second with botanical latte art shaders.
       </p>
       <p class="justified-text">
         In accordance with our studio values, this experience celebrates pure halal specialty beverages, artisanal architecture, and crisp acoustic barista foley without musical instruments, gambling mechanics, or intrusive interruptions. Your progress is automatically protected with crash-safe local storage and offline Cold-Brew earnings.
@@ -847,17 +1002,17 @@ export class AppUI {
       {
         title: 'Welcome to Velvet Coffee House',
         icons: ['./assets/icons/gear_05.png', './assets/icons/drink_05.png', './assets/icons/drink_20.png'],
-        text: 'Step behind a sunlit Japanese-Nordic hinoki wood counter and craft over fifty specialty halal coffee, Arabic cardamom qahwa, ceremonial matcha, and slow-drip cold brew creations. Every brew is controlled effortlessly with a single finger anywhere on screen.',
+        text: 'Step behind a sunlit Japanese-Nordic hinoki wood counter and craft fifty-two specialty halal coffee, Arabic cardamom qahwa, ceremonial matcha, and cold brew creations. Pick any ticket from your three-order brass rail — including timed 2x VIP Gold Orders.',
       },
       {
-        title: 'Grind, Pull 9-Bar Crema & Layer',
-        icons: ['./assets/icons/gear_06.png', './assets/icons/drink_08.png', './assets/icons/gear_10.png'],
-        text: 'Hold to grind freshly roasted beans into the brass portafilter, pull the gleaming espresso lever and release inside the emerald Velvet Crema pressure zone, then hold to pour swirling milk or emerald matcha strata over crystal ice before sliding the serving tray to the pickup chute.',
+        title: 'Tamp, Whisk, Bloom & Latte Art',
+        icons: ['./assets/icons/gear_06.png', './assets/icons/gear_07.png', './assets/icons/gear_10.png'],
+        text: 'Hold to grind and tamp aromatic beans, then pull the 9-bar brass lever for Velvet Crema, whisk ceremonial matcha with a bamboo chasen, or pour golden Qahwa from a hammered dallah. Tap to splash crystal ice into cold drinks, pour botanical latte art, and swipe right across the wooden tray for a Silky Glide bonus.',
       },
       {
-        title: 'Golden Flow & Offline Craft',
+        title: '5x Aroma Surge & Daily Contracts',
         icons: ['./assets/icons/gear_09.png', './assets/icons/venue_03.png', './assets/icons/gear_12.png'],
-        text: 'Chain precise extractions and layered pours to ignite Golden Crema Flow for up to five-times tips. Upgrade your Multi-Drip Cold Brew Tower and Express Conveyor to earn passive coins even while away, and expand across five iconic architectural venues.',
+        text: 'Chain precise brews to trigger 5x Golden Aroma Surge, complete rotating Daily Barista Contracts, watch your 3D equipment visually evolve with every upgrade, and expand across five architectural venues with passive Cold-Brew offline earnings.',
       },
     ];
 

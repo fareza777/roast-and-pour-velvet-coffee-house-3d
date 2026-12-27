@@ -43,29 +43,42 @@
         </button>
       </header>
 
-      <!-- Active Order Ticket (Nano Banana Linen Card with Brass Clip) & Combo Flow Meter -->
+      <!-- 3-Ticket Hanging Brass Order Rail + Combo Flow Meter -->
       <section class="bar-context-row">
-        <div class="order-ticket" id="order-ticket-card">
-          <div class="order-ticket-body">
-            <img id="order-drink-icon" src="./assets/icons/drink_01.png" alt="Order Drink" class="order-drink-img" />
-            <div class="order-meta">
-              <div class="order-tag-row">
-                <span id="order-tag-temp" class="order-chip">HOT</span>
-                <span id="order-tag-roast" class="order-chip roast">DARK</span>
+        <div class="order-rail-wrap">
+          <div class="order-brass-rod"></div>
+          <div class="order-rail-slots">
+            <!-- Active Hero Linen Order Ticket (Nano Banana ticket_order.png) -->
+            <div class="order-ticket" id="order-ticket-card">
+              <div id="order-vip-ribbon" class="order-vip-ribbon hidden">VIP GOLD 2x</div>
+              <div class="order-ticket-body">
+                <img id="order-drink-icon" src="./assets/icons/drink_01.png" alt="Order Drink" class="order-drink-img" />
+                <div class="order-meta">
+                  <div class="order-tag-row">
+                    <span id="order-tag-temp" class="order-chip">HOT</span>
+                    <span id="order-tag-roast" class="order-chip roast">DARK</span>
+                  </div>
+                  <div id="order-drink-name" class="order-name">Velvet Single Espresso</div>
+                  <div class="order-reward-row">
+                    <img src="./assets/icons/gear_12.png" alt="" class="tiny-coin" />
+                    <span id="order-price-est">14</span>
+                    <span id="order-shift-count" class="shift-pip">Cup 1/5</span>
+                  </div>
+                </div>
               </div>
-              <div id="order-drink-name" class="order-name">Velvet Single Espresso</div>
-              <div class="order-reward-row">
-                <img src="./assets/icons/gear_12.png" alt="" class="tiny-coin" />
-                <span id="order-price-est">14</span>
-                <span id="order-shift-count" class="shift-pip">Cup 1/5</span>
+              <div id="order-vip-timer-track" class="vip-timer-track hidden">
+                <div id="order-vip-timer-fill" class="vip-timer-fill"></div>
               </div>
             </div>
+
+            <!-- 2 Queued Selectable Mini Order Tickets hanging on the brass rail -->
+            <div class="queued-tickets-col" id="queued-tickets-col"></div>
           </div>
         </div>
 
         <div class="flow-column">
           <div class="flow-badge" id="flow-badge">
-            <span class="flow-label">FLOW</span>
+            <span class="flow-label" id="flow-label">FLOW</span>
             <strong id="flow-mult-val">1x</strong>
             <div class="flow-dots" id="flow-dots">
               <span></span><span></span><span></span><span></span>
@@ -77,13 +90,18 @@
         </div>
       </section>
 
-      <!-- Floating Nano Banana Artisanal Callout Banner (VELVET CREMA! / PERFECT POUR! / GOLDEN FLOW!) -->
+      <!-- Floating Nano Banana Artisanal Callout Banner -->
       <div id="callout-stage" class="callout-stage" aria-live="polite"></div>
 
       <!-- Floating Custom Coin Bursts -->
       <div id="float-numbers-layer" class="float-numbers-layer"></div>
 
-      <!-- Center-Right Nano Banana Brass Espresso Pressure Gauge (Shown during EXTRACT) -->
+      <!-- Tactile Swipe-Right Cue (Shown during Stage 4 Garnish & Slide) -->
+      <div id="swipe-serve-cue" class="swipe-serve-cue hidden">
+        <span>SWIPE TRAY RIGHT FOR +15% SILKY GLIDE →</span>
+      </div>
+
+      <!-- Nano Banana Brass Espresso Pressure Gauge (Shown during EXTRACT) -->
       <div id="pressure-gauge-wrap" class="pressure-gauge-wrap hidden">
         <img src="./assets/gui/gauge_brass.png" alt="Pressure Gauge" class="pressure-gauge-img" />
         <div id="pressure-needle" class="pressure-needle"></div>
@@ -92,15 +110,13 @@
 
       <!-- Bottom 1-Finger Tactile Barista Control Zone + Safe Navigation Dock -->
       <footer class="bottom-dock">
-        <!-- 4-Step Tactile Progress Breadcrumb -->
         <div class="stage-steps" id="stage-steps">
           <span class="step-dot active" data-step="grind">1. Grind</span>
-          <span class="step-dot" data-step="extract">2. Extract</span>
-          <span class="step-dot" data-step="pour">3. Pour</span>
+          <span class="step-dot" data-step="extract">2. Brew</span>
+          <span class="step-dot" data-step="pour">3. Layer</span>
           <span class="step-dot" data-step="garnish">4. Serve</span>
         </div>
 
-        <!-- Live Stage Meter + Primary 1-Finger Hold/Tap Action Button (Nano Banana Pill) -->
         <div class="action-bar-wrap">
           <div class="stage-meter-track">
             <div id="stage-sweet-zone" class="stage-sweet-zone hidden"></div>
@@ -112,7 +128,6 @@
           </button>
         </div>
 
-        <!-- Bottom Navigation Bar (Bespoke Nano Banana Icons) -->
         <nav class="nav-dock" aria-label="Cafe Management">
           <button class="nav-btn" data-modal="upgrades" type="button">
             <img src="./assets/icons/gear_05.png" alt="" />
@@ -139,7 +154,6 @@
           </button>
         </nav>
 
-        <!-- Safe-Area Reserved Slot for Policy-Compliant AdMob Banner (clears Android Nav Bar) -->
         <div id="ad-banner-slot" class="ad-banner-slot" aria-hidden="true">
           <span class="ad-slot-label">AdMob Safe Banner Area · Remove Ads ($4.99) in Studio</span>
         </div>
@@ -161,7 +175,6 @@
     <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
     <!-- Dual Sequential Splash Screen Overlay -->
-    <!-- 1st: Roast & Pour: Velvet Coffee House 3D | 2nd: Official F7 Developer Brand Splash -->
     <div id="splash-overlay" class="splash-overlay">
       <div id="splash-game" class="splash-pane active">
         <img src="./assets/gui/splash_velvet_coffee.jpg" alt="Roast & Pour: Velvet Coffee House 3D" class="splash-hero-img" />
