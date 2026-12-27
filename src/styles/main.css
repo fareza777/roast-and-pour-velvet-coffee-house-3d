@@ -1784,3 +1784,58 @@ html[data-theme='dark'] .showcase-kicker {
   font-weight: 700;
 }
 
+/* v1.4.0 Morning Rush Wave Pill & Precision Gauge Glow & 3-Star Served Float */
+.morning-rush-banner {
+  margin: 4px auto 0;
+  padding: 4px 14px;
+  border-radius: 99px;
+  background: linear-gradient(135deg, #f9d470, #d4891e);
+  border: 1.5px solid #fff3cf;
+  color: #2c1604;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(212, 137, 30, 0.55);
+  animation: surgePulse 0.9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.pressure-gauge-wrap.in-sweet {
+  filter: drop-shadow(0 0 14px rgba(68, 198, 92, 0.85));
+}
+
+.pressure-gauge-wrap.in-bullseye {
+  filter: drop-shadow(0 0 18px rgba(255, 208, 68, 0.98));
+  transform: scale(1.06);
+  transition: transform 0.12s ease;
+}
+
+.float-coin-tag {
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 14px;
+  border-radius: 18px;
+}
+
+.float-coin-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.float-coin-stars {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: #8f5400;
+  line-height: 1;
+}
+
+.float-coin-sub {
+  font-family: 'Segoe UI', sans-serif;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #2c6233;
+}
+
+

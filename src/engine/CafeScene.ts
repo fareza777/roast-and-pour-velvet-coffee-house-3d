@@ -52,6 +52,8 @@ interface ParticleItem {
   maxLife: number;
   gravity: number;
   spin: number;
+  floorY: number;
+  bounce: number;
   active: boolean;
 }
 
@@ -207,6 +209,7 @@ export class CafeScene {
   private conveyorRailMats: THREE.MeshStandardMaterial[] = [];
   private espressoGaugeMats: THREE.MeshStandardMaterial[] = [];
   private gaugeNeedleLeft: THREE.Object3D | null = null;
+  private precisionJewelMat!: THREE.MeshStandardMaterial;
   private sunbeamMat: THREE.ShaderMaterial;
   private sunbeamMesh: THREE.Mesh;
   private rainWindowMat: THREE.ShaderMaterial;
@@ -447,11 +450,9 @@ export class CafeScene {
 
     this.buildSunlitDustMotes();
 
-    // Form-Fitting Inner-Cavity Liquid Mesh + Shader (renderOrder 2, strictly before ice 3 & glass 4!)
+    // Unit-Radius Exact-Cavity Liquid Mesh + Shader (renderOrder 2, strictly before ice 3 & glass 4!)
     this.liquidMat = createLiquidShaderMaterial();
-    const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 32, 6, false);
-    unitCyl.translate(0, 0.5, 0);
-    this.liquidMesh = new THREE.Mesh(unitCyl, this.liquidMat);
+    this.liquidMesh = new THREE.Mesh(this.buildUnitLiquidGeometry(), this.liquidMat);
     this.liquidMesh.renderOrder = 2;
     this.liquidMesh.visible = false;
 
@@ -525,25 +526,24 @@ export class CafeScene {
     this.splashRingMesh.visible = false;
     this.activeVesselWrapper.add(this.splashRingMesh);
 
-    // Swirling white milk disc inside sculpted Blender milk pitcher + exact spout tip anchors
+    // Swirling white milk disc strictly inside inner pitcher radius (0.029 < 0.033) + exact spout anchors!
     this.pitcherMilkSwirlMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(0.032, 28),
+      new THREE.CircleGeometry(0.029, 28),
       new THREE.MeshStandardMaterial({ color: '#FFFBF2', roughness: 0.16 }),
     );
     this.pitcherMilkSwirlMesh.rotation.x = -Math.PI * 0.5;
-    this.pitcherMilkSwirlMesh.position.set(0, 0.032, 0);
+    this.pitcherMilkSwirlMesh.position.set(0, 0.028, 0);
     this.pourPitcherGroup.add(this.pitcherMilkSwirlMesh);
 
-    // Exact Spout Anchors matching Blender lathe profiles in hero_tools.glb & kettle fallback!
+    // Exact Spout Anchors matching sculpted Blender profiles in hero_tools.glb!
     this.pitcherSpoutAnchor.position.set(-0.052, 0.058, 0.0);
     this.pourPitcherGroup.add(this.pitcherSpoutAnchor);
     this.dallahSpoutAnchor.position.set(-0.096, 0.060, 0.0);
     this.brassDallahGroup.add(this.dallahSpoutAnchor);
-    this.kettleSpoutAnchor.position.set(-0.106, 0.056, 0.0);
+    this.kettleSpoutAnchor.position.set(-0.112, 0.056, 0.0);
     this.pourKettleGroup.add(this.kettleSpoutAnchor);
 
     this.buildHeroPortafilter();
-    this.buildPourKettleFallback();
     this.buildVenueArchitecturalProps();
     this.buildEquipmentEvolutionAccents();
     this.buildIceCubes();
@@ -747,33 +747,20 @@ export class CafeScene {
     this.groundsStreamMesh.visible = false;
   }
 
-  private buildPourKettleFallback(): void {
-    const ceramicMat = new THREE.MeshStandardMaterial({
-      map: this.pbrSet.ceramicMap,
-      normalMap: this.pbrSet.stonewareNormal,
-      roughness: 0.24,
-    });
-    const brassMat = new THREE.MeshStandardMaterial({
-      map: this.pbrSet.brassMap,
-      normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.16, 0.16),
-      metalness: 0.92,
-      roughness: 0.22,
-      envMapIntensity: 1.5,
-    });
-    const walnutMat = new THREE.MeshStandardMaterial({ map: this.pbrSet.walnutMap, roughness: 0.34 });
-    const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.105, 24), ceramicMat);
-    const kLid = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.039, 0.009, 24), brassMat);
-    kLid.position.y = 0.056;
-    const kKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.016, 16), walnutMat);
-    kKnob.position.y = 0.068;
-    const kSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.007, 0.11, 12), brassMat);
-    kSpout.position.set(-0.068, 0.012, 0);
-    kSpout.rotation.z = 0.72;
-    const kHandle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0055, 10, 20, Math.PI), walnutMat);
-    kHandle.position.set(0.048, 0.0, 0);
-    kHandle.rotation.z = -Math.PI * 0.5;
-    this.pourKettleGroup.add(kBody, kLid, kKnob, kSpout, kHandle);
+  private buildUnitLiquidGeometry(): THREE.BufferGeometry {
+    // Unit-radius (r=1.0), unit-height (y=0..1) closed lathe volume with 4 concentric top dome rings.
+    // Vertex shader dynamically evaluates exact vessel cavity radius r(yActual) at every fill level -> ZERO bulging/tembus!
+    const pts: THREE.Vector2[] = [new THREE.Vector2(0.001, 0.0)];
+    for (let i = 0; i <= 8; i++) {
+      pts.push(new THREE.Vector2(1.0, i / 8));
+    }
+    pts.push(new THREE.Vector2(0.74, 1.0));
+    pts.push(new THREE.Vector2(0.46, 1.0));
+    pts.push(new THREE.Vector2(0.20, 1.0));
+    pts.push(new THREE.Vector2(0.001, 1.0));
+    const geo = new THREE.LatheGeometry(pts, 36);
+    geo.computeVertexNormals();
+    return geo;
   }
 
   private buildVenueArchitecturalProps(): void {
@@ -960,7 +947,7 @@ export class CafeScene {
   }
 
   private buildParticlePools(): void {
-    const speckGeo = new THREE.DodecahedronGeometry(0.0044, 0);
+    const speckGeo = new THREE.DodecahedronGeometry(0.0036, 0);
     for (let i = 0; i < 90; i++) {
       const mat = new THREE.MeshStandardMaterial({ color: '#3B1E0D', roughness: 0.55 });
       const mesh = new THREE.Mesh(speckGeo, mat);
@@ -970,9 +957,11 @@ export class CafeScene {
         mesh,
         vel: new THREE.Vector3(),
         life: 0,
-        maxLife: 0.8,
-        gravity: -2.2,
+        maxLife: 0.55,
+        gravity: -2.0,
         spin: 3.0,
+        floorY: 0.01,
+        bounce: 0.0,
         active: false,
       });
     }
@@ -998,74 +987,11 @@ export class CafeScene {
         maxLife: 1.1,
         gravity: -2.6,
         spin: 8.5,
+        floorY: 0.016,
+        bounce: 0.36,
         active: false,
       });
     }
-  }
-
-  /**
-   * Builds a form-fitting inner-cavity revolved mesh matching the exact archetype profile
-   * (straight cup, curved coupe, hourglass tulip, pinched carafe) strictly INSIDE the vessel wall
-   * so liquid NEVER pokes through glass/ceramic walls and NEVER z-fights!
-   */
-  private buildLiquidCavityGeometry(meta: VesselMeta, scale: number): { geo: THREE.BufferGeometry; liqH: number; rTop: number } {
-    const clearance = meta.isGlass ? 0.89 : 0.92;
-    const liqH = Math.max(0.036, (meta.liquidTop - meta.liquidBottom) * scale);
-    const rBot = Math.max(0.010, meta.radiusBottom * scale * clearance);
-    const rTop = Math.max(0.014, meta.radiusTop * scale * clearance);
-    const rMid = Math.max(0.010, (meta.radiusMid ?? (meta.radiusBottom + meta.radiusTop) * 0.5) * scale * clearance);
-
-    // 7-ring profile matching exact Blender inner cavity curve (normalized Y: 0..1)
-    const curve = meta.styleCurve ?? 'cup';
-    let rings: Array<[number, number]>;
-    if (curve === 'hourglass') {
-      rings = [
-        [rBot, 0.0],
-        [rBot * 1.04, 0.24],
-        [Math.min(rBot, rMid), 0.55],
-        [rTop * 0.92, 0.82],
-        [rTop, 1.0],
-      ];
-    } else if (curve === 'carafe') {
-      rings = [
-        [rBot, 0.0],
-        [rMid * 1.02, 0.26],
-        [rMid, 0.56],
-        [rTop * 0.96, 0.84],
-        [rTop, 1.0],
-      ];
-    } else if (curve === 'coupe') {
-      rings = [
-        [rBot * 0.72, 0.0],
-        [rBot * 1.05, 0.22],
-        [(rBot + rTop) * 0.54, 0.55],
-        [rTop * 0.97, 0.84],
-        [rTop, 1.0],
-      ];
-    } else {
-      rings = [
-        [rBot, 0.0],
-        [THREE.MathUtils.lerp(rBot, rMid, 0.5), 0.25],
-        [rMid, 0.54],
-        [THREE.MathUtils.lerp(rMid, rTop, 0.72), 0.84],
-        [rTop, 1.0],
-      ];
-    }
-
-    // Build LatheGeometry (bottom disk + curved outer side + 4 concentric top meniscus rings for silky 3D dome!)
-    const lathePts: THREE.Vector2[] = [new THREE.Vector2(0.0005, 0.0)];
-    for (const [r, yn] of rings) {
-      lathePts.push(new THREE.Vector2(r, yn));
-    }
-    // Concentric top meniscus rings at y = 1.0 so vertex shader can lift a smooth convex 3D foam dome!
-    lathePts.push(new THREE.Vector2(rTop * 0.72, 1.0));
-    lathePts.push(new THREE.Vector2(rTop * 0.42, 1.0));
-    lathePts.push(new THREE.Vector2(rTop * 0.16, 1.0));
-    lathePts.push(new THREE.Vector2(0.0005, 1.0));
-
-    const geo = new THREE.LatheGeometry(lathePts, 36);
-    geo.computeVertexNormals();
-    return { geo, liqH, rTop };
   }
 
   public async loadAllModels(onProgress?: (pct: number) => void): Promise<void> {
@@ -1124,6 +1050,24 @@ export class CafeScene {
             g.add(decal);
           }
         }
+        // Inset luminous Brass Precision Status Jewel on upper espresso fascia (glows emerald in 9-Bar Sweet Zone!)
+        this.precisionJewelMat = new THREE.MeshStandardMaterial({
+          color: '#E6B85C',
+          emissive: '#8A5A12',
+          emissiveIntensity: 0.45,
+          roughness: 0.14,
+          metalness: 0.2,
+        });
+        const jewelRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.014, 0.003, 10, 24),
+          new THREE.MeshStandardMaterial({ color: '#D4A244', metalness: 0.94, roughness: 0.18 }),
+        );
+        jewelRing.position.set(0.0, 0.415, 0.211);
+        const jewelGem = new THREE.Mesh(new THREE.SphereGeometry(0.011, 16, 12), this.precisionJewelMat);
+        jewelGem.scale.set(1, 1, 0.45);
+        jewelGem.position.set(0.0, 0.415, 0.212);
+        g.add(jewelRing, jewelGem);
+
         this.espressoGroup.add(g);
         this.espressoGroup.position.set(0.0, 0.0, -0.22);
         const s = this.makeContactShadow(0.84, 0.68, 0.70);
@@ -1212,6 +1156,8 @@ export class CafeScene {
         if (bt) this.tamperGroup.add(bt);
         const ss = g.getObjectByName('Tool_SpiceShaker');
         if (ss) this.spiceShakerGroup.add(ss);
+        const gk = g.getObjectByName('Tool_GooseneckKettle');
+        if (gk) this.pourKettleGroup.add(gk);
         const wc = g.getObjectByName('Tool_WallClock');
         if (wc) {
           this.wallClockGroup.add(wc);
@@ -1456,6 +1402,27 @@ export class CafeScene {
     this.aromaSurgeActive = active;
   }
 
+  public setPrecisionSignal(mode: 'idle' | 'sweet' | 'bullseye' | 'rush'): void {
+    if (!this.precisionJewelMat) return;
+    if (mode === 'bullseye') {
+      this.precisionJewelMat.color.set('#FFF2A6');
+      this.precisionJewelMat.emissive.set('#FFD044');
+      this.precisionJewelMat.emissiveIntensity = 3.2;
+    } else if (mode === 'sweet') {
+      this.precisionJewelMat.color.set('#80F294');
+      this.precisionJewelMat.emissive.set('#38C858');
+      this.precisionJewelMat.emissiveIntensity = 2.6;
+    } else if (mode === 'rush') {
+      this.precisionJewelMat.color.set('#FFCE70');
+      this.precisionJewelMat.emissive.set('#FF9C24');
+      this.precisionJewelMat.emissiveIntensity = 2.2;
+    } else {
+      this.precisionJewelMat.color.set('#E6B85C');
+      this.precisionJewelMat.emissive.set('#7A4D10');
+      this.precisionJewelMat.emissiveIntensity = 0.45;
+    }
+  }
+
   public setBullseyeZoom(active: boolean): void {
     this.bullseyeZoomActive = active;
   }
@@ -1607,18 +1574,24 @@ export class CafeScene {
       this.activeVesselWrapper.add(clone);
     }
 
-    // Form-fitting inner-cavity liquid lathe (zero glass wall poking or z-fighting!)
-    const { geo, liqH, rTop } = this.buildLiquidCavityGeometry(meta, S);
-    this.liquidMesh.geometry.dispose();
-    this.liquidMesh.geometry = geo;
+    // Exact-Cavity Unit-Radius Liquid Uniforms (zero glass/cup wall bulging at ANY fill 0%..91.5%!)
+    const clearance = meta.isGlass ? 0.86 : 0.90;
+    const liqH = Math.max(0.036, (meta.liquidTop - meta.liquidBottom) * S);
+    const rBot = Math.max(0.010, meta.radiusBottom * S * clearance);
+    const rTop = Math.max(0.014, meta.radiusTop * S * clearance);
+    const rawMid = meta.radiusMid ?? (meta.radiusBottom + meta.radiusTop) * 0.5;
+    const rMid = Math.max(0.010, (meta.styleCurve === 'hourglass' ? Math.min(meta.radiusBottom, rawMid) : rawMid) * S * clearance);
+
     this.liquidMesh.scale.set(1, liqH, 1);
     this.liquidMesh.position.set(0, meta.liquidBottom * S, 0);
     this.liquidMesh.visible = false;
 
+    this.liquidMat.uniforms.uRadiusBottom.value = rBot;
+    this.liquidMat.uniforms.uRadiusMid.value = rMid;
+    this.liquidMat.uniforms.uRadiusTop.value = rTop;
     this.liquidMat.uniforms.uBaseColor.value.set(drink.baseColor);
     this.liquidMat.uniforms.uMidColor.value.set(drink.midColor);
     this.liquidMat.uniforms.uFoamColor.value.set(drink.foamColor);
-    this.liquidMat.uniforms.uTopRadius.value = rTop;
     this.liquidMat.uniforms.uSwirlIntensity.value = drink.swirlIntensity;
     this.liquidMat.uniforms.uGarnishColor.value.set(GARNISH_HEX[drink.garnish] || '#3B1A0A');
     this.liquidMat.uniforms.uGarnishAmount.value = 0;
@@ -1701,12 +1674,15 @@ export class CafeScene {
     this.tampSequenceT = 0;
     this.tamperGroup.visible = true;
     this.groundsStreamMesh.visible = false;
-    this.cameraKickY = -0.012;
+    this.cameraKickY = -0.011;
+    // Crisp micro-puff strictly contained above portafilter basket (dies at basket rim -> ZERO counter spill!)
     this.spawnBurst(
-      new THREE.Vector3(this.grinderForkPos.x, this.grinderForkPos.y + 0.025, this.grinderForkPos.z),
-      18,
+      new THREE.Vector3(this.grinderForkPos.x, this.grinderForkPos.y + 0.024, this.grinderForkPos.z),
+      10,
       '#3B1B0A',
-      0.22,
+      0.08,
+      this.grinderForkPos.y + 0.018,
+      0.018,
     );
   }
 
@@ -1841,7 +1817,15 @@ export class CafeScene {
     this.splashRingMesh.position.set(0, liqSurfY + 0.003, 0);
 
     this.activeVesselWrapper.getWorldPosition(this.tmpV1);
-    this.spawnBurst(new THREE.Vector3(this.tmpV1.x, this.tmpV1.y + liqSurfY, this.tmpV1.z), 12, '#F2FAFF', 0.42);
+    const safeSpread = meta.radiusTop * S * 0.35;
+    this.spawnBurst(
+      new THREE.Vector3(this.tmpV1.x, this.tmpV1.y + liqSurfY + 0.005, this.tmpV1.z),
+      8,
+      '#F2FAFF',
+      0.11,
+      this.tmpV1.y + liqSurfY,
+      safeSpread,
+    );
   }
 
   public dropAllRemainingIceCubes(): void {
@@ -1854,10 +1838,19 @@ export class CafeScene {
     this.shakerAnimT = 0;
     this.spiceShakerGroup.visible = true;
     const meta = this.getCurrentMeta();
-    const topY = meta.height * this.currentVesselScale;
+    const S = this.currentVesselScale;
+    const topY = meta.height * S;
+    const liqSurfLocal = (meta.liquidBottom + (meta.liquidTop - meta.liquidBottom) * Math.min(0.91, Math.max(0.5, this.fillLevel))) * S;
     const col = GARNISH_HEX[this.currentDrink?.garnish ?? 'cocoa'] ?? '#3B1A0A';
     this.activeVesselWrapper.getWorldPosition(this.tmpV1);
-    this.spawnBurst(new THREE.Vector3(this.tmpV1.x, this.tmpV1.y + topY + 0.06, this.tmpV1.z), 32, col, 0.24);
+    // Spice grains fall gently straight DOWN inside the cup rim (ZERO spilling onto tray/counter!)
+    this.spawnGarnishDust(
+      new THREE.Vector3(this.tmpV1.x, this.tmpV1.y + topY + 0.052, this.tmpV1.z),
+      24,
+      col,
+      meta.radiusTop * S * 0.58,
+      this.tmpV1.y + liqSurfLocal,
+    );
   }
 
   public triggerCoinBurst(count = 10): void {
@@ -1868,26 +1861,60 @@ export class CafeScene {
       c.active = true;
       c.life = 0;
       c.maxLife = 0.95 + Math.random() * 0.4;
+      c.floorY = 0.016;
+      c.bounce = 0.36;
       c.mesh.visible = true;
       c.mesh.position.set(this.tmpV1.x + (Math.random() - 0.5) * 0.14, this.tmpV1.y + 0.15, this.tmpV1.z + (Math.random() - 0.5) * 0.1);
-      c.vel.set((Math.random() - 0.5) * 0.70, 1.25 + Math.random() * 0.60, (Math.random() - 0.5) * 0.36);
+      c.vel.set((Math.random() - 0.5) * 0.65, 1.25 + Math.random() * 0.55, (Math.random() - 0.5) * 0.32);
       spawned += 1;
       if (spawned >= count) break;
     }
   }
 
-  private spawnBurst(origin: THREE.Vector3, count: number, colorHex: string, speed: number): void {
+  private spawnBurst(
+    origin: THREE.Vector3,
+    count: number,
+    colorHex: string,
+    speed: number,
+    floorY = 0.012,
+    spread = 0.016,
+  ): void {
     let spawned = 0;
     for (const p of this.particles) {
       if (p.active) continue;
       p.active = true;
       p.life = 0;
-      p.maxLife = 0.45 + Math.random() * 0.35;
-      p.gravity = -1.7;
+      p.maxLife = 0.38 + Math.random() * 0.22;
+      p.gravity = -1.6;
+      p.floorY = floorY;
+      p.bounce = 0.0;
       p.mesh.visible = true;
       (p.mesh.material as THREE.MeshStandardMaterial).color.set(colorHex);
-      p.mesh.position.copy(origin).add(new THREE.Vector3((Math.random() - 0.5) * 0.035, 0, (Math.random() - 0.5) * 0.035));
-      p.vel.set((Math.random() - 0.5) * speed, 0.16 + Math.random() * speed * 0.60, (Math.random() - 0.5) * speed);
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.random() * spread;
+      p.mesh.position.set(origin.x + Math.cos(ang) * rad, origin.y, origin.z + Math.sin(ang) * rad);
+      p.vel.set((Math.random() - 0.5) * speed * 0.45, 0.10 + Math.random() * speed * 0.75, (Math.random() - 0.5) * speed * 0.45);
+      spawned += 1;
+      if (spawned >= count) break;
+    }
+  }
+
+  private spawnGarnishDust(origin: THREE.Vector3, count: number, colorHex: string, maxRadius: number, floorY: number): void {
+    let spawned = 0;
+    for (const p of this.particles) {
+      if (p.active) continue;
+      p.active = true;
+      p.life = 0;
+      p.maxLife = 0.52 + Math.random() * 0.18;
+      p.gravity = -0.65;
+      p.floorY = floorY;
+      p.bounce = 0.0;
+      p.mesh.visible = true;
+      (p.mesh.material as THREE.MeshStandardMaterial).color.set(colorHex);
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * maxRadius;
+      p.mesh.position.set(origin.x + Math.cos(ang) * rad, origin.y + Math.random() * 0.02, origin.z + Math.sin(ang) * rad);
+      p.vel.set((Math.random() - 0.5) * 0.018, -0.06 - Math.random() * 0.06, (Math.random() - 0.5) * 0.018);
       spawned += 1;
       if (spawned >= count) break;
     }
@@ -1898,18 +1925,21 @@ export class CafeScene {
       if (p.active) continue;
       p.active = true;
       p.life = 0;
-      p.maxLife = 0.30;
-      p.gravity = -2.4;
+      p.maxLife = 0.28;
+      p.gravity = -2.2;
+      // Terminate cleanly INSIDE the brass portafilter basket -> ZERO coffee spilling onto wooden base!
+      p.floorY = this.grinderForkPos.y + 0.014;
+      p.bounce = 0.0;
       p.mesh.visible = true;
       (p.mesh.material as THREE.MeshStandardMaterial).color.set(
         this.currentDrink?.category === 'matcha_tea' ? '#368028' : '#2C1306',
       );
       p.mesh.position.set(
-        this.grinderChutePos.x + (Math.random() - 0.5) * 0.018,
+        this.grinderForkPos.x + (Math.random() - 0.5) * 0.012,
         this.grinderChutePos.y,
-        this.grinderChutePos.z + (Math.random() - 0.5) * 0.018,
+        this.grinderForkPos.z + (Math.random() - 0.5) * 0.012,
       );
-      p.vel.set((Math.random() - 0.5) * 0.05, -0.26, (Math.random() - 0.5) * 0.04);
+      p.vel.set((Math.random() - 0.5) * 0.015, -0.22, (Math.random() - 0.5) * 0.015);
       break;
     }
   }
@@ -2055,10 +2085,11 @@ export class CafeScene {
         this.tamperGroup.visible = false;
         const f = (this.tampSequenceT - 0.45) / 0.55;
         const ease = f * f * (3 - 2 * f);
+        // Sweep cleanly FORWARD (+Z arc = +0.16m) around the espresso machine's walnut cheek & steam wand -> ZERO clipping!
         this.heroPortafilterGroup.position.set(
           THREE.MathUtils.lerp(this.grinderForkPos.x, this.portafilterTargetPos.x, ease),
           THREE.MathUtils.lerp(this.grinderForkPos.y, this.portafilterTargetPos.y, ease) + Math.sin(f * Math.PI) * 0.035,
-          THREE.MathUtils.lerp(this.grinderForkPos.z, this.portafilterTargetPos.z, ease),
+          THREE.MathUtils.lerp(this.grinderForkPos.z, this.portafilterTargetPos.z, ease) + Math.sin(f * Math.PI) * 0.16,
         );
         this.heroPortafilterGroup.rotation.y = THREE.MathUtils.lerp(0.26, -0.20, ease);
       } else {
@@ -2120,21 +2151,31 @@ export class CafeScene {
         : (this.aromaSurgeActive ? 0.22 : 0.07) + 0.03 * Math.sin(t * 1.4);
     this.wandSteamMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(this.wandSteamMat.uniforms.uOpacity.value, targetWandSteam, 0.14);
 
-    // Bamboo Chasen 32-Tine W-Whisking dynamically aligned to exact cup height!
+    // Bamboo Chasen 32-Tine W-Whisking dynamically scaled & clamped strictly INSIDE vessel cavity!
+    const innerTopR = meta.radiusTop * S * 0.85;
     this.bambooWhiskGroup.visible = isMatchaWhisk;
     if (isMatchaWhisk) {
-      const whiskAmp = this.isActionHeld ? 0.018 : 0.002;
-      const whiskFreq = this.isActionHeld ? 28.0 : 2.0;
-      // Chasen tine tips sit at local y = -0.032 -> dip 1.2cm cleanly into liquid surface when held!
-      const whiskY = this.isActionHeld ? liquidSurfaceWorldY + 0.022 : cupRimWorldY + 0.055;
+      const whiskScale = Math.min(1.0, (innerTopR * 0.82) / 0.027);
+      this.bambooWhiskGroup.scale.setScalar(whiskScale);
+      const maxWhiskAmp = Math.max(0.002, innerTopR - 0.027 * whiskScale - 0.003);
+      const whiskAmp = this.isActionHeld ? Math.min(0.011, maxWhiskAmp) : 0.0015;
+      const whiskFreq = this.isActionHeld ? 26.0 : 2.0;
+      const whiskY = this.isActionHeld ? liquidSurfaceWorldY + 0.026 * whiskScale : cupRimWorldY + 0.055;
       this.bambooWhiskGroup.position.set(
         this.tmpV1.x + Math.sin(t * whiskFreq) * whiskAmp,
         whiskY,
-        this.tmpV1.z + Math.sin(t * whiskFreq * 2) * whiskAmp * 0.50,
+        this.tmpV1.z + Math.sin(t * whiskFreq * 2) * whiskAmp * 0.45,
       );
       this.bambooWhiskGroup.rotation.y += dt * (this.isActionHeld ? 18 : 1.5);
-      if (this.isActionHeld && Math.random() < 0.35) {
-        this.spawnBurst(new THREE.Vector3(this.tmpV1.x, liquidSurfaceWorldY + 0.01, this.tmpV1.z), 1, '#4C9B3A', 0.16);
+      if (this.isActionHeld && Math.random() < 0.22) {
+        this.spawnBurst(
+          new THREE.Vector3(this.tmpV1.x, liquidSurfaceWorldY + 0.006, this.tmpV1.z),
+          1,
+          '#4C9B3A',
+          0.07,
+          liquidSurfaceWorldY,
+          innerTopR * 0.35,
+        );
       }
     }
 
@@ -2145,28 +2186,34 @@ export class CafeScene {
     this.brassDallahGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'dallah';
     this.pourKettleGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'kettle';
 
-    const spiralX = activePouring && this.activePourTool === 'kettle' ? Math.cos(t * 5.2) * 0.014 : 0;
-    const spiralZ = activePouring && this.activePourTool === 'kettle' ? Math.sin(t * 5.2) * 0.014 : 0;
-    const wiggleOffset = activePouring && this.activePourTool === 'pitcher' ? this.pourWiggleX * 0.020 : 0;
+    const maxPourTargetR = innerTopR * 0.40;
+    const spiralX = activePouring && this.activePourTool === 'kettle' ? Math.cos(t * 5.2) * Math.min(0.012, maxPourTargetR) : 0;
+    const spiralZ = activePouring && this.activePourTool === 'kettle' ? Math.sin(t * 5.2) * Math.min(0.012, maxPourTargetR) : 0;
+    const wiggleOffset = activePouring && this.activePourTool === 'pitcher' ? this.pourWiggleX * Math.min(0.016, maxPourTargetR) : 0;
 
     let activeSpoutAnchor: THREE.Object3D | null = null;
 
     if (isSteamStage) {
-      // Pitcher rests cleanly ON TOP of chrome drip grille (local bottom -0.055 -> y=0.1665 -> bottom=0.1115 > 0.110!)
-      // Rotated 180° around Y so brass handle points safely outward to the left (-X), ZERO drip tray clipping!
-      const vortexJiggle = steamingNow ? Math.sin(t * 36) * 0.0018 : 0;
+      // Pitcher sits flat & solidly ON TOP of chrome drip grille (zero tilt-dipping, handle safely out left -X!)
+      const vortexJiggle = steamingNow ? Math.sin(t * 36) * 0.0012 : 0;
       this.pourPitcherGroup.position.set(
         this.steamTipWorldPos.x + vortexJiggle,
-        DRIP_GRILLE_TOP_Y + 0.056,
+        DRIP_GRILLE_TOP_Y + 0.0565,
         this.steamTipWorldPos.z,
       );
-      this.pourPitcherGroup.rotation.set(0, Math.PI, steamingNow ? 0.07 : 0.0);
-      this.pitcherMilkSwirlMesh.position.y = 0.020 + this.steamTempNorm * 0.024;
-      if (steamingNow && Math.random() < 0.30) {
-        this.spawnBurst(new THREE.Vector3(this.steamTipWorldPos.x, this.steamTipWorldPos.y + 0.02, this.steamTipWorldPos.z), 1, '#FFFDF6', 0.14);
+      this.pourPitcherGroup.rotation.set(0, Math.PI, 0);
+      this.pitcherMilkSwirlMesh.position.y = 0.018 + this.steamTempNorm * 0.022;
+      if (steamingNow && Math.random() < 0.20) {
+        this.spawnBurst(
+          new THREE.Vector3(this.steamTipWorldPos.x, this.steamTipWorldPos.y + 0.016, this.steamTipWorldPos.z),
+          1,
+          '#FFFDF6',
+          0.06,
+          this.steamTipWorldPos.y + 0.006,
+          0.014,
+        );
       }
     } else if (this.pourPitcherGroup.visible) {
-      // Dynamically clear of ANY vessel height (`cupRimWorldY + 0.088`)!
       this.pourPitcherGroup.position.set(this.tmpV1.x + 0.085 + wiggleOffset, cupRimWorldY + 0.088, this.tmpV1.z);
       this.pourPitcherGroup.rotation.set(
         0,
@@ -2177,32 +2224,33 @@ export class CafeScene {
     }
 
     if (this.brassDallahGroup.visible) {
-      this.brassDallahGroup.position.set(this.tmpV1.x + 0.118, cupRimWorldY + 0.092, this.tmpV1.z);
+      this.brassDallahGroup.position.set(this.tmpV1.x + 0.124, cupRimWorldY + 0.095, this.tmpV1.z);
       this.brassDallahGroup.rotation.set(
         0,
         0,
-        THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.56 : 0.10, 1 - Math.exp(-11 * dt)),
+        THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.52 : 0.10, 1 - Math.exp(-11 * dt)),
       );
       activeSpoutAnchor = this.dallahSpoutAnchor;
     }
 
     if (this.pourKettleGroup.visible) {
-      this.pourKettleGroup.position.set(this.tmpV1.x + 0.118 + spiralX, cupRimWorldY + 0.090, this.tmpV1.z + spiralZ);
+      this.pourKettleGroup.position.set(this.tmpV1.x + 0.126 + spiralX, cupRimWorldY + 0.094, this.tmpV1.z + spiralZ);
       this.pourKettleGroup.rotation.set(
         0,
         0,
-        THREE.MathUtils.lerp(this.pourKettleGroup.rotation.z, activePouring ? 0.48 : 0.08, 1 - Math.exp(-11 * dt)),
+        THREE.MathUtils.lerp(this.pourKettleGroup.rotation.z, activePouring ? 0.44 : 0.08, 1 - Math.exp(-11 * dt)),
       );
       activeSpoutAnchor = this.kettleSpoutAnchor;
     }
 
-    // Millimeter-accurate dynamic parabolic pour ribbon from exact live spout tip to rising cup liquid!
+    // Millimeter-accurate dynamic parabolic pour ribbon from exact live spout tip strictly INSIDE cup center!
     if (activePouring && activeSpoutAnchor) {
       this.pourRibbon.mesh.visible = true;
       activeSpoutAnchor.parent?.updateMatrixWorld(true);
       activeSpoutAnchor.getWorldPosition(this.tmpV2);
-      this.tmpV3.set(this.tmpV1.x + spiralX + wiggleOffset * 0.55, liquidSurfaceWorldY, this.tmpV1.z + spiralZ);
-      this.pourRibbon.updateCurve(this.tmpV2, this.tmpV3, 0.0046, 0.0032);
+      const clampedWiggleX = THREE.MathUtils.clamp(wiggleOffset * 0.75, -maxPourTargetR, maxPourTargetR);
+      this.tmpV3.set(this.tmpV1.x + spiralX + clampedWiggleX, liquidSurfaceWorldY, this.tmpV1.z + spiralZ);
+      this.pourRibbon.updateCurve(this.tmpV2, this.tmpV3, 0.0044, 0.0030);
     } else {
       this.pourRibbon.mesh.visible = false;
     }
@@ -2233,10 +2281,11 @@ export class CafeScene {
     }
 
     // 8. Update Liquid Shader, Interactive Rosetta Wiggle & Soft Glass Caustics
+    // Hard rim-guard cap at 0.915 -> ZERO visual overflow/tumpah over the vessel rim!
     this.liquidMesh.visible = this.fillLevel > 0.01;
     this.liquidMat.uniforms.uFill.value = THREE.MathUtils.lerp(
       this.liquidMat.uniforms.uFill.value,
-      Math.max(0.001, Math.min(0.96, this.fillLevel)),
+      Math.max(0.001, Math.min(0.915, this.fillLevel)),
       1 - Math.exp(-12 * dt),
     );
     this.liquidMat.uniforms.uSwirl.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uSwirl.value, this.swirlProgress, 1 - Math.exp(-8 * dt));
@@ -2284,17 +2333,18 @@ export class CafeScene {
       this.liquidMat.uniforms.uSloshX.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uSloshX.value, 0, 0.15);
     }
 
-    // 11. Cold-Brew Tower rhythmic slow amber drip
+    // 11. Cold-Brew Tower rhythmic slow amber drip (terminates cleanly inside bottom glass carafe!)
     this.coldBrewDropTimer += dt;
     if (this.coldBrewDropTimer > 2.4) {
       this.coldBrewDropTimer = 0;
-      this.spawnBurst(new THREE.Vector3(-0.88, 0.32, -0.22), 1, '#4C200B', 0.02);
+      this.spawnBurst(new THREE.Vector3(-0.88, 0.24, -0.22), 1, '#4C200B', 0.01, 0.10, 0.004);
       if (this.coldBrewTwinGroup.visible) {
-        this.spawnBurst(new THREE.Vector3(-1.14, 0.30, -0.06), 1, '#4C200B', 0.02);
+        this.spawnBurst(new THREE.Vector3(-1.14, 0.22, -0.06), 1, '#4C200B', 0.01, 0.10, 0.004);
       }
       this.onColdBrewDripCallback?.();
     }
 
+    // Strict Floor Containment & Bounce Physics -> ZERO particles ever fall through cups, baskets, trays, or counter!
     const stepPool = (pool: ParticleItem[]) => {
       for (const p of pool) {
         if (!p.active) continue;
@@ -2306,6 +2356,18 @@ export class CafeScene {
         }
         p.vel.y += p.gravity * dt;
         p.mesh.position.addScaledVector(p.vel, dt);
+        if (p.mesh.position.y <= p.floorY) {
+          if (p.bounce > 0.05 && Math.abs(p.vel.y) > 0.15) {
+            p.mesh.position.y = p.floorY;
+            p.vel.y = -p.vel.y * p.bounce;
+            p.vel.x *= 0.72;
+            p.vel.z *= 0.72;
+          } else {
+            p.active = false;
+            p.mesh.visible = false;
+            continue;
+          }
+        }
         p.mesh.rotation.y += p.spin * dt;
         p.mesh.rotation.x += p.spin * 0.4 * dt;
       }

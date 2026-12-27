@@ -80,6 +80,8 @@ export class AppUI {
   private vipLabel = document.getElementById('vip-rush-label')!;
   private roastLabPill = document.getElementById('btn-roast-lab-pill')!;
   private roastLabPillLabel = document.getElementById('roast-lab-pill-label')!;
+  private morningRushBanner = document.getElementById('morning-rush-banner')!;
+  private morningRushText = document.getElementById('morning-rush-text')!;
 
   private calloutStage = document.getElementById('callout-stage')!;
   private floatNumbers = document.getElementById('float-numbers-layer')!;
@@ -480,7 +482,12 @@ export class AppUI {
       const deg = -135 + (pressureBar / 12) * 270;
       this.pressureNeedle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
       this.pressureNum.textContent = pressureBar.toFixed(1);
+      const inBullseye = Math.abs(pressureBar - 9.0) <= 0.25;
+      const inSweet = pressureBar >= sweetMin * 12 && pressureBar <= sweetMax * 12;
+      this.pressureWrap.classList.toggle('in-bullseye', inBullseye);
+      this.pressureWrap.classList.toggle('in-sweet', inSweet && !inBullseye);
     } else if (stage === 'steam') {
+      this.pressureWrap.classList.remove('in-sweet', 'in-bullseye');
       this.stageSweetZone.style.left = `${(sweetMin * 100).toFixed(1)}%`;
       this.stageSweetZone.style.width = `${((sweetMax - sweetMin) * 100).toFixed(1)}%`;
       this.steamThermoSweet.style.bottom = `${(sweetMin * 100).toFixed(1)}%`;
@@ -488,8 +495,11 @@ export class AppUI {
       this.steamThermoFill.style.height = `${Math.round(Math.min(1, Math.max(0, norm)) * 100)}%`;
       this.steamTempNum.textContent = `${Math.round(steamTempC)}`;
     } else if (stage === 'pour') {
+      this.pressureWrap.classList.remove('in-sweet', 'in-bullseye');
       this.stageSweetZone.style.left = '74%';
-      this.stageSweetZone.style.width = '22%';
+      this.stageSweetZone.style.width = '20%';
+    } else {
+      this.pressureWrap.classList.remove('in-sweet', 'in-bullseye');
     }
   }
 
@@ -515,24 +525,30 @@ export class AppUI {
   public onCupServed(ev: CupServedEvent): void {
     const tag = document.createElement('div');
     tag.className = 'float-coin-tag';
-    const flags: string[] = [];
-    if (ev.wasVipGold) flags.push('VIP 2x!');
-    else if (ev.bullseyeHit) flags.push('BULLSEYE!');
-    else if (ev.noteFulfilled) flags.push('NOTE +25%!');
-    else if (ev.artisanRosetta) flags.push('ROSETTA!');
-    else if (ev.silkySteam) flags.push('SILKY STEAM!');
-    else if (ev.silkyGlide) flags.push('SILKY!');
-    const suffix = flags.length > 0 ? ` ${flags[0]}` : '';
-    tag.innerHTML = `<img src="./assets/icons/gear_12.png" alt="" /><span>+${formatNum(ev.coinsEarned)}${suffix}</span>`;
+    const starStr = '★'.repeat(ev.stars) + '☆'.repeat(3 - ev.stars);
+    const pills: string[] = [];
+    if (ev.morningRushBonusCoins > 0) pills.push('RUSH CHAMPION!');
+    else if (ev.wasVipGold) pills.push('VIP 2x');
+    if (ev.bullseyeHit) pills.push('9.0 BAR');
+    if (ev.noteFulfilled) pills.push('NOTE +25%');
+    if (ev.artisanRosetta) pills.push('ROSETTA');
+    if (ev.silkySteam) pills.push('SILKY STEAM');
+    if (ev.silkyGlide) pills.push('SILKY GLIDE');
+    const subLine = pills.slice(0, 2).join(' · ') || (ev.stars === 3 ? 'MASTER CRAFT' : 'FRESH BREW');
+    tag.innerHTML = `
+      <div class="float-coin-stars">${starStr}</div>
+      <div class="float-coin-main"><img src="./assets/icons/gear_12.png" alt="" /><span>+${formatNum(ev.coinsEarned)}</span></div>
+      <div class="float-coin-sub">${subLine}</div>
+    `;
     this.floatNumbers.appendChild(tag);
-    window.setTimeout(() => tag.remove(), 1400);
+    window.setTimeout(() => tag.remove(), 1550);
 
     if (ev.completedContract) {
       this.toast(`Daily Contract Complete: ${ev.completedContract.title}! Claim in Rewards.`);
     } else if (ev.leveledUp) {
       this.toast(`Barista Level ${this.save.data.baristaLevel}! New specialty recipes unlocked!`);
     } else if (ev.noteFulfilled) {
-      this.toast('Custom Barista Order Note fulfilled! +25% Craft Tip');
+      this.toast('Custom Barista Order Note fulfilled! +25% Tip & +1 Flow Streak');
     }
 
     const claimables = this.save.getClaimableAchievements();
@@ -550,6 +566,11 @@ export class AppUI {
   private tickTimers(): void {
     this.refreshVipButton();
     this.refreshRoastLabPill();
+    const rush = this.controller.getMorningRushState();
+    this.morningRushBanner.classList.toggle('hidden', !rush.active);
+    if (rush.active) {
+      this.morningRushText.textContent = `☀ MORNING RUSH · +50% TIPS · ${rush.cups}/${rush.goal} CUPS · ${rush.remainSec}s`;
+    }
     const surgeSec = this.controller.getAromaSurgeRemainSec();
     const mult = this.controller.getFlowMultiplier();
     this.flowBadge.classList.toggle('surge', surgeSec > 0);

@@ -26,6 +26,7 @@ export interface CupServedEvent {
   drink: DrinkRecipe;
   coinsEarned: number;
   aromaXp: number;
+  stars: 1 | 2 | 3;
   qualityTier: 'velvet' | 'artisan' | 'good';
   comboMult: number;
   silkyGlide: boolean;
@@ -35,6 +36,8 @@ export interface CupServedEvent {
   artisanRosetta: boolean;
   noteFulfilled: boolean;
   roastLabActive: boolean;
+  morningRushActive: boolean;
+  morningRushBonusCoins: number;
   leveledUp: boolean;
   shiftCompleted: boolean;
   completedContract: DailyContract | null;
@@ -111,9 +114,11 @@ export class BaristaController {
   private wiggleCraft = 0; // 0..1 accumulated horizontal pitcher wiggle during pour
   private hitArtisanRosetta = false;
 
-  // Flow Streak & 5x Aroma Surge Fever
+  // Flow Streak, 5x Aroma Surge Fever & Dynamic Morning Rush Wave!
   private flowStreak = 0;
   private aromaSurgeEndsAt = 0;
+  private morningRushEndsAt = 0;
+  private morningRushCups = 0;
   private shiftCupIndex = 0;
   private shiftCoinsEarned = 0;
 
@@ -209,6 +214,20 @@ export class BaristaController {
 
   public getAromaSurgeRemainSec(): number {
     return Math.max(0, Math.ceil((this.aromaSurgeEndsAt - Date.now()) / 1000));
+  }
+
+  public isMorningRushActive(): boolean {
+    return this.morningRushEndsAt > Date.now();
+  }
+
+  public getMorningRushState(): { active: boolean; remainSec: number; cups: number; goal: number } {
+    const active = this.isMorningRushActive();
+    return {
+      active,
+      remainSec: active ? Math.max(0, Math.ceil((this.morningRushEndsAt - Date.now()) / 1000)) : 0,
+      cups: this.morningRushCups,
+      goal: 3,
+    };
   }
 
   public getFlowMultiplier(): number {
@@ -495,10 +514,13 @@ export class BaristaController {
           this.pressureBar = 1.2;
           this.pressureDir = 1;
         }
-        const fillFromBase = Math.min(0.46, (this.pressureBar / 10.5) * 0.44);
+        const fillFromBase = Math.min(0.45, (this.pressureBar / 10.5) * 0.43);
         const [sMin, sMax] = this.getSweetSpotBars();
         const isEspresso = drink.category === 'espresso' || drink.category === 'signature';
-        this.scene.setBullseyeZoom(isEspresso && this.pressureBar >= sMin && this.pressureBar <= sMax);
+        const inZone = this.pressureBar >= sMin && this.pressureBar <= sMax;
+        const inBullseye = isEspresso && Math.abs(this.pressureBar - 9.0) <= 0.25;
+        this.scene.setBullseyeZoom(isEspresso && inZone);
+        this.scene.setPrecisionSignal(inBullseye ? 'bullseye' : inZone ? 'sweet' : this.isMorningRushActive() ? 'rush' : 'idle');
 
         if (drink.category === 'matcha_tea') {
           this.audio.playBambooWhiskTick();
@@ -517,6 +539,7 @@ export class BaristaController {
         });
       } else {
         this.scene.setBullseyeZoom(false);
+        this.scene.setPrecisionSignal(this.isMorningRushActive() ? 'rush' : 'idle');
         this.scene.updateBaristaAction({ held: false, pressure: this.pressureBar });
       }
       this.emitProgress();
@@ -526,6 +549,8 @@ export class BaristaController {
       if (this.held) {
         this.steamTempC = Math.min(82, this.steamTempC + dt * heatRate);
         const tempNorm = Math.max(0, Math.min(1, (this.steamTempC - 20) / 62));
+        const [tMin, tMax] = this.getSteamSweetSpotC();
+        this.scene.setPrecisionSignal(this.steamTempC >= tMin && this.steamTempC <= tMax ? 'sweet' : 'idle');
         this.audio.setSteamFrothingActive(true, tempNorm);
         this.scene.updateBaristaAction({ held: true, steamTempNorm: tempNorm });
         if (this.steamTempC >= 82) {
@@ -534,6 +559,7 @@ export class BaristaController {
           this.finishSteaming();
         }
       } else {
+        this.scene.setPrecisionSignal(this.isMorningRushActive() ? 'rush' : 'idle');
         this.scene.updateBaristaAction({ held: false, steamTempNorm: (this.steamTempC - 20) / 62 });
       }
       this.emitProgress();
@@ -548,21 +574,25 @@ export class BaristaController {
       const milkLv = this.save.data.equipmentLevels['milk_matcha_station'] ?? 0;
       const pourSpeed = 0.56 * (1 + milkLv * 0.08) * surgeSpeedMult;
       if (this.held) {
-        this.pourProgress = Math.min(1.06, this.pourProgress + dt * pourSpeed);
-        const totalFill = Math.min(0.98, 0.42 + this.pourProgress * 0.56);
+        this.pourProgress = Math.min(1.02, this.pourProgress + dt * pourSpeed);
+        // No-Spill Rim Guard: smoothly caps visual liquid inside vessel at 91.5% (zero ugly overflow/tumpah!)
+        const totalFill = Math.min(0.915, 0.42 + this.pourProgress * 0.50);
+        this.scene.setPrecisionSignal(this.pourProgress >= 0.74 && this.pourProgress <= 0.94 ? 'sweet' : 'idle');
         this.audio.setPourActive(true, totalFill);
         this.scene.updateBaristaAction({
           held: true,
           fillLevel: totalFill,
           swirlProgress: Math.min(1, this.pourProgress * 1.15),
-          latteArtProgress: Math.min(1, Math.max(0.12, this.pourProgress * 1.12)),
+          latteArtProgress: Math.min(1, Math.max(0.12, this.pourProgress * 1.14)),
         });
-        if (this.pourProgress >= 1.04) {
+        if (this.pourProgress >= 1.00) {
           this.held = false;
           this.audio.setPourActive(false);
+          this.cb.onStatusToast('Rim Guard engaged! Release inside the golden zone for +15% Perfect Pour');
           this.finishPouring();
         }
       } else {
+        this.scene.setPrecisionSignal(this.isMorningRushActive() ? 'rush' : 'idle');
         this.scene.updateBaristaAction({ held: false });
       }
       this.emitProgress();
@@ -719,16 +749,20 @@ export class BaristaController {
     const combined = (this.extractScore + this.pourScore + this.steamScore) / 3;
     let qualityTier: 'velvet' | 'artisan' | 'good' = 'good';
     let qualityMult = 1.0;
+    let stars: 1 | 2 | 3 = 1;
 
-    if (combined >= 0.90) {
+    if (combined >= 0.90 || (this.hitBullseye && combined >= 0.80)) {
       qualityTier = 'velvet';
       qualityMult = 1.55;
-      this.flowStreak += 1;
+      stars = 3;
+      this.flowStreak += noteFulfilled ? 2 : 1; // Order Note grants +1 extra Flow Streak pip!
     } else if (combined >= 0.74) {
       qualityTier = 'artisan';
       qualityMult = 1.25;
-      this.flowStreak += 1;
+      stars = noteFulfilled ? 3 : 2;
+      this.flowStreak += noteFulfilled ? 2 : 1;
     } else {
+      stars = 1;
       this.flowStreak = 0;
     }
 
@@ -755,14 +789,16 @@ export class BaristaController {
     }, 540);
 
     window.setTimeout(() => {
+      const morningRushActive = this.isMorningRushActive();
       const glideBonus = silkyGlide ? 1.15 : 1.0;
       const vipOrderMult = wasVipGold ? 2.0 : 1.0;
       const bullseyeBonus = this.hitBullseye ? 1.20 : 1.0;
       const steamBonus = this.hitSilkySteam ? 1.15 : 1.0;
       const rosettaBonus = this.hitArtisanRosetta ? 1.10 : 1.0;
       const noteBonus = noteFulfilled ? 1.25 : 1.0;
+      const rushTipMult = morningRushActive ? 1.50 : 1.0;
       const roastLab = this.save.getRoastLabBonusFor(drink.category, drink.roast);
-      const totalExtraMult = glideBonus * vipOrderMult * bullseyeBonus * steamBonus * rosettaBonus * noteBonus * roastLab.profitMult;
+      const totalExtraMult = glideBonus * vipOrderMult * bullseyeBonus * steamBonus * rosettaBonus * noteBonus * rushTipMult * roastLab.profitMult;
 
       const coinsEarned = this.save.computeCupPayout(
         drink.basePrice,
@@ -777,7 +813,25 @@ export class BaristaController {
       if (silkyGlide) this.save.data.stats.silkyGlides += 1;
       if (wasVipGold) this.save.data.stats.vipOrdersServed += 1;
 
-      const xpEarned = Math.round(drink.aromaXp * vipOrderMult * roastLab.xpMult * (noteFulfilled ? 1.2 : 1.0));
+      // Dynamic Morning Rush Wave progression & Champion Chest bonus!
+      let morningRushBonusCoins = 0;
+      if (morningRushActive) {
+        this.morningRushCups += 1;
+        if (this.morningRushCups >= 3) {
+          morningRushBonusCoins = Math.round(120 * this.save.getCurrentVenue().incomeMultiplier);
+          this.save.addCoins(morningRushBonusCoins);
+          this.morningRushEndsAt = 0;
+          this.morningRushCups = 0;
+          this.cb.onStatusToast(`☀ MORNING RUSH CHAMPION! +${morningRushBonusCoins} Bonus Coins!`);
+        }
+      } else if (this.save.data.stats.cupsServed > 0 && this.save.data.stats.cupsServed % 6 === 0) {
+        this.morningRushEndsAt = Date.now() + 35_000;
+        this.morningRushCups = 0;
+        this.scene.setPrecisionSignal('rush');
+        this.cb.onStatusToast('☀ MORNING RUSH WAVE! Serve 3 cups in 35s for +50% Tips & Champion Chest!');
+      }
+
+      const xpEarned = Math.round(drink.aromaXp * vipOrderMult * roastLab.xpMult * (noteFulfilled ? 1.2 : 1.0) + (morningRushBonusCoins > 0 ? 45 : 0));
       const leveledUp = this.save.addAromaXp(xpEarned);
 
       let completedContract = this.save.advanceContract('cups', 1);
@@ -793,14 +847,15 @@ export class BaristaController {
         this.save.data.stats.shiftsCompleted += 1;
       }
 
-      this.scene.triggerCoinBurst(Math.min(18, 6 + comboMult * 2 + (wasVipGold ? 4 : 0) + (this.hitBullseye ? 3 : 0)));
+      this.scene.triggerCoinBurst(Math.min(18, 6 + comboMult * 2 + (wasVipGold ? 4 : 0) + (this.hitBullseye ? 3 : 0) + (morningRushBonusCoins > 0 ? 4 : 0)));
       this.audio.playCoinTap(3 + Math.min(2, comboMult));
       HapticsService.success();
 
       this.cb.onCupServed({
         drink,
-        coinsEarned,
+        coinsEarned: coinsEarned + morningRushBonusCoins,
         aromaXp: xpEarned,
+        stars,
         qualityTier,
         comboMult,
         silkyGlide,
@@ -810,6 +865,8 @@ export class BaristaController {
         artisanRosetta: this.hitArtisanRosetta,
         noteFulfilled,
         roastLabActive: roastLab.profitMult > 1,
+        morningRushActive,
+        morningRushBonusCoins,
         leveledUp,
         shiftCompleted,
         completedContract,
