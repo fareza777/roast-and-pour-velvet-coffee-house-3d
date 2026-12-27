@@ -329,14 +329,17 @@ export class BaristaController {
           this.held = false;
           this.tamperDelayActive = true;
           this.audio.setGrindActive(false);
-          // Physical Brushed-Brass Tamper press choreography + ASMR click!
+          // Physical Brushed-Brass Tamper press + Portafilter Fly & Lock-In choreography!
           this.scene.triggerTamperPress();
           this.audio.playTamperClick();
           HapticsService.medium();
           window.setTimeout(() => {
+            this.audio.playCeramicClink(0.95); // Metallic bayonet lock-in click!
+          }, 560);
+          window.setTimeout(() => {
             this.tamperDelayActive = false;
             this.advanceToExtract();
-          }, 310);
+          }, 760);
         }
       }
       this.scene.updateBaristaAction({
@@ -541,7 +544,7 @@ export class BaristaController {
     window.setTimeout(() => {
       this.scene.startTraySlide(slideSpeedNorm);
       this.audio.playTraySlide(silkyGlide);
-    }, 200);
+    }, 540);
 
     window.setTimeout(() => {
       const glideBonus = silkyGlide ? 1.15 : 1.0;

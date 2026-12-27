@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Volumetric Rising Steam Shader — Soft animated FBM vapor plumes billowing from hot drinks
- * and brushed-chrome espresso steam wands. Zero hard quads or blocky sprite edges.
+ * and brushed-chrome espresso steam wands.
  */
 export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -13,7 +13,7 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uOpacity: { value: 0.45 },
-      uColor: { value: new THREE.Color('#FFF8EE') },
+      uColor: { value: new THREE.Color('#FFF6E8') },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -22,7 +22,6 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
       void main() {
         vUv = uv;
         vec3 pos = position;
-        // Gentle billowing horizontal sway increasing with height
         float sway = sin(pos.y * 12.0 - uTime * 2.4 + position.x * 6.0) * 0.016 * uv.y;
         pos.x += sway;
         pos.z += cos(pos.y * 9.0 - uTime * 1.9) * 0.012 * uv.y;
@@ -63,11 +62,11 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
 
       void main() {
         vec2 uv = vUv;
-        float edgeX = smoothstep(0.0, 0.32, uv.x) * smoothstep(1.0, 0.68, uv.x);
-        float edgeY = smoothstep(0.0, 0.18, uv.y) * smoothstep(1.0, 0.28, uv.y);
-        vec2 p = vec2(uv.x * 3.0, uv.y * 2.6 - uTime * 0.68);
+        float edgeX = smoothstep(0.0, 0.30, uv.x) * smoothstep(1.0, 0.70, uv.x);
+        float edgeY = smoothstep(0.0, 0.16, uv.y) * smoothstep(1.0, 0.25, uv.y);
+        vec2 p = vec2(uv.x * 3.0, uv.y * 2.6 - uTime * 0.72);
         float n = fbm(p + vec2(fbm(p * 1.3 + uTime * 0.15) * 0.6, 0.0));
-        float wisps = smoothstep(0.30, 0.78, n);
+        float wisps = smoothstep(0.28, 0.76, n);
         float alpha = wisps * edgeX * edgeY * uOpacity;
         if (alpha < 0.005) discard;
         gl_FragColor = vec4(uColor, alpha);
@@ -77,7 +76,7 @@ export function createVolumetricSteamMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Golden Sunbeam Shaft Shader — Dappled morning light rays streaming through slatted hinoki blinds.
+ * Golden Sunbeam Shaft Shader — Warm dappled morning light rays (balanced to NEVER wash out scene).
  */
 export function createSunbeamMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -87,8 +86,8 @@ export function createSunbeamMaterial(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0.22 },
-      uColor: { value: new THREE.Color('#FFE4AE') },
+      uIntensity: { value: 0.10 },
+      uColor: { value: new THREE.Color('#FFCB78') },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -104,10 +103,9 @@ export function createSunbeamMaterial(): THREE.ShaderMaterial {
       varying vec2 vUv;
 
       void main() {
-        // Slatted window blind shafts
-        float slats = 0.55 + 0.45 * sin(vUv.y * 28.0 + sin(uTime * 0.25) * 0.3);
+        float slats = 0.45 + 0.55 * sin(vUv.y * 30.0 + sin(uTime * 0.22) * 0.25);
         float softX = smoothstep(0.0, 0.28, vUv.x) * smoothstep(1.0, 0.65, vUv.x);
-        float fadeLen = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.05, vUv.y);
+        float fadeLen = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.08, vUv.y);
         float alpha = slats * softX * fadeLen * uIntensity;
         gl_FragColor = vec4(uColor, alpha);
       }
@@ -116,12 +114,11 @@ export function createSunbeamMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Rainy Evening Window Glass Shader (Dark Mode) — Soft glowing amber bokeh & gliding raindrops.
+ * Sunlit Courtyard Garden / Rainy Evening Window Backdrop Shader (Balanced warm tone, zero whiteout!)
  */
 export function createRainWindowMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
+    transparent: false,
     uniforms: {
       uTime: { value: 0 },
       uDarkMix: { value: 0.0 },
@@ -143,20 +140,23 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
       }
 
       void main() {
-        // Day: bright sunlit garden cream-gold sky; Night: deep rainy cobalt-amber dusk
-        vec3 daySky = mix(vec3(1.0, 0.96, 0.87), vec3(0.95, 0.98, 1.0), vUv.y);
-        vec3 nightSky = mix(vec3(0.08, 0.09, 0.14), vec3(0.03, 0.04, 0.08), vUv.y);
+        // Day: Warm golden-amber sunlit garden bokeh (balanced luminance so dark oak blinds POP!)
+        vec3 daySky = mix(vec3(0.84, 0.72, 0.54), vec3(0.92, 0.85, 0.70), vUv.y);
+        // Subtle sunlit garden foliage silhouette glow in lower window
+        float gardenLeaf = smoothstep(0.38, 0.05, vUv.y) * (0.5 + 0.5 * sin(vUv.x * 16.0));
+        daySky = mix(daySky, vec3(0.56, 0.64, 0.46), gardenLeaf * 0.35);
 
-        // Warm distant café lantern bokeh in evening mode
+        // Night: Deep rainy twilight indigo with warm café lantern bokeh
+        vec3 nightSky = mix(vec3(0.06, 0.07, 0.12), vec3(0.02, 0.03, 0.06), vUv.y);
         vec2 b1 = vUv - vec2(0.28, 0.35);
         vec2 b2 = vUv - vec2(0.72, 0.42);
         vec2 b3 = vUv - vec2(0.52, 0.24);
-        float bokeh = smoothstep(0.14, 0.02, length(b1)) * 0.45
-                    + smoothstep(0.11, 0.02, length(b2)) * 0.38
-                    + smoothstep(0.09, 0.01, length(b3)) * 0.30;
-        nightSky += vec3(1.0, 0.68, 0.30) * bokeh;
+        float bokeh = smoothstep(0.14, 0.02, length(b1)) * 0.55
+                    + smoothstep(0.11, 0.02, length(b2)) * 0.45
+                    + smoothstep(0.09, 0.01, length(b3)) * 0.35;
+        nightSky += vec3(1.0, 0.66, 0.26) * bokeh;
 
-        // Gliding raindrop streaks on glass when Dark Mode is active
+        // Gliding raindrop streaks in Dark Mode
         vec2 grid = vec2(vUv.x * 26.0, vUv.y * 10.0 + uTime * 1.35);
         vec2 id = floor(grid);
         vec2 gv = fract(grid) - 0.5;
@@ -165,8 +165,8 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
         float d = length((gv - vec2((rnd - 0.5) * 0.45, dropY)) * vec2(1.0, 0.38));
         float rainGlint = smoothstep(0.12, 0.02, d) * step(0.45, rnd) * uDarkMix;
 
-        vec3 col = mix(daySky, nightSky, uDarkMix) + vec3(0.95, 0.82, 0.62) * rainGlint * 0.45;
-        gl_FragColor = vec4(col, 0.96);
+        vec3 col = mix(daySky, nightSky, uDarkMix) + vec3(0.95, 0.82, 0.60) * rainGlint * 0.5;
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   });

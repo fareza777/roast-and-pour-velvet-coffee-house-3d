@@ -423,10 +423,15 @@ def build_espresso_machine(mats):
     bpy.context.collection.objects.link(root)
     objs = [root]
 
+    # Flagship Burnished-Brass & Chocolate-Walnut Dual-Group Espresso Machine (matches splash art!)
+    # Upper brushed brass instrument fascia + deep bronze recessed splash-back behind group heads
     objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.40), (0, 0.04, 0.28), mats["brass"], bevel=0.018, parent=root))
-    objs.append(add_box("EM_FrontTrim", (0.64, 0.015, 0.34), (0, -0.18, 0.28), mats["ceramic_cream"], bevel=0.005, parent=root))
-    objs.append(add_box("EM_SideL", (0.028, 0.38, 0.34), (-0.344, 0.04, 0.28), mats["walnut"], bevel=0.008, parent=root))
-    objs.append(add_box("EM_SideR", (0.028, 0.38, 0.34), (0.344, 0.04, 0.28), mats["walnut"], bevel=0.008, parent=root))
+    objs.append(add_box("EM_RecessBackplate", (0.60, 0.025, 0.24), (0, -0.178, 0.215), mats["dark_steel"], bevel=0.005, parent=root))
+    objs.append(add_box("EM_UpperFascia", (0.64, 0.024, 0.145), (0, -0.180, 0.405), mats["brass"], bevel=0.006, parent=root))
+    # Thick luxury walnut architectural side cheeks wrapping left & right
+    objs.append(add_box("EM_SideL", (0.046, 0.44, 0.39), (-0.352, 0.03, 0.28), mats["walnut"], bevel=0.010, parent=root))
+    objs.append(add_box("EM_SideR", (0.046, 0.44, 0.39), (0.352, 0.03, 0.28), mats["walnut"], bevel=0.010, parent=root))
+    # Polished copper boiler crown dome
     dome_prof = [(0.16, 0.0), (0.16, 0.04), (0.145, 0.085), (0.10, 0.125), (0.04, 0.145), (0.001, 0.15)]
     dome = add_lathe("EM_CopperDome", dome_prof, (0, 0.06, 0.48), mats["copper"], segs=40, parent=root)
     dome.scale = (1.6, 1.0, 0.85)
@@ -646,13 +651,22 @@ def build_cafe_counter(mats):
     objs.append(add_box("BackWall_Right", (1.55, 0.12, 2.4), (1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
     objs.append(add_box("BackWall_Lower", (4.5, 0.14, 0.90), (0, 1.25, -0.45), mats["hinoki_dark"], bevel=0.004, parent=root))
 
-    objs.append(add_box("Window_FrameL", (0.06, 0.16, 1.75), (-0.70, 1.24, 0.92), mats["hinoki_dark"], bevel=0.004, parent=root))
-    objs.append(add_box("Window_FrameR", (0.06, 0.16, 1.75), (0.70, 1.24, 0.92), mats["hinoki_dark"], bevel=0.004, parent=root))
-    objs.append(add_box("Window_FrameT", (1.46, 0.16, 0.06), (0, 1.24, 1.78), mats["hinoki_dark"], bevel=0.004, parent=root))
-    objs.append(add_box("Window_FrameB", (1.46, 0.16, 0.06), (0, 1.24, 0.08), mats["hinoki_dark"], bevel=0.004, parent=root))
+    # Architectural vertical fluted pale-hinoki wood slats on left & right back walls (luxury Japanese-Nordic depth!)
+    for i in range(14):
+        sx = -1.60 + i * 0.068
+        objs.append(add_box(f"WallFluteL_{i}", (0.032, 0.040, 2.2), (sx, 1.17, 0.95), mats["hinoki"], bevel=0.003, parent=root))
+    for i in range(10):
+        sx = 0.80 + i * 0.075
+        objs.append(add_box(f"WallFluteR_{i}", (0.032, 0.036, 2.2), (sx, 1.17, 0.95), mats["hinoki"], bevel=0.003, parent=root))
+
+    # Deep walnut-oak window casement + rich warm honey-oak slatted blinds casting diagonal sunlit shadows
+    objs.append(add_box("Window_FrameL", (0.07, 0.18, 1.75), (-0.70, 1.24, 0.92), mats["walnut"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameR", (0.07, 0.18, 1.75), (0.70, 1.24, 0.92), mats["walnut"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameT", (1.48, 0.18, 0.07), (0, 1.24, 1.78), mats["walnut"], bevel=0.005, parent=root))
+    objs.append(add_box("Window_FrameB", (1.48, 0.18, 0.07), (0, 1.24, 0.08), mats["walnut"], bevel=0.005, parent=root))
     for i in range(14):
         sz = 0.20 + i * 0.112
-        objs.append(add_box(f"BlindSlat_{i}", (1.34, 0.055, 0.012), (0, 1.22, sz), mats["hinoki"], bevel=0.002, rot=(math.radians(22), 0, 0), parent=root))
+        objs.append(add_box(f"BlindSlat_{i}", (1.34, 0.062, 0.014), (0, 1.22, sz), mats["hinoki_dark"], bevel=0.002, rot=(math.radians(26), 0, 0), parent=root))
 
     for shelf_z in (0.55, 1.05):
         for sx in (-1.35, 1.35):

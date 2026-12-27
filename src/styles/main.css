@@ -1462,7 +1462,7 @@ html[data-theme='dark'] .drink-tile {
 /* Toasts & Web Reward Preview */
 .toast-stack {
   position: fixed;
-  top: calc(var(--safe-top) + 64px);
+  bottom: calc(var(--safe-bottom) + var(--ad-banner-height) + 236px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
