@@ -25,6 +25,8 @@ android/local.properties
 # Blender scratch & raw intermediate files
 blender/raw/
 blender/*.blend1
+__pycache__/
+*.pyc
 *.blend1
 *.tmp
 
