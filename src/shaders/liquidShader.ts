@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * Overhauled v1.2.0 High-Contrast Dynamic Liquid Layering & Botanical Latte Art GLSL Shader
- * - Deep appetizing roasted espresso / emerald matcha / golden honey contrast (zero washed-out pastels).
- * - Crisp high-contrast Botanical Rosetta Leaf, Layered Tulip, Jade Matcha Vortex & Golden Qahwa Halo.
- * - Concentric live pour impact ripples & realistic glossy crema specular highlights.
+ * Overhauled v1.3.0 High-Contrast Dynamic Liquid Layering, 3D Microfoam Meniscus Dome
+ * & Interactive Pitcher-Wiggle Botanical Latte Art GLSL Shader.
  */
 export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -26,6 +24,8 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
       uTopRadius: { value: 0.052 },
       uArtStyle: { value: 0.0 },
       uLatteArtProgress: { value: 0.0 },
+      uWiggleAmount: { value: 0.0 }, // Dynamic Rosetta wiggle richness driven by player finger sway!
+      uWigglePhase: { value: 0.0 },
       uIsDark: { value: 0.0 },
       uGoldenFlow: { value: 0.0 },
     },
@@ -48,7 +48,6 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         vec3 pos = position;
         vHeightNorm = clamp(pos.y, 0.0, 1.0);
         vIsTop = smoothstep(0.95, 0.999, pos.y);
-        // Exact vessel-normalized disk coordinates in [-1, +1] for ALL 52 vessels!
         vTopUv = pos.xz / max(0.015, uTopRadius);
 
         float fill = max(0.015, uFill);
@@ -56,10 +55,13 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
 
         if (vIsTop > 0.01) {
           float radial = length(pos.xz);
+          float rNorm = clamp(length(vTopUv), 0.0, 1.0);
+          // Luscious 3D convex microfoam meniscus pillow dome when cup approaches full!
+          float foamDome = (1.0 - rNorm * rNorm) * 0.0052 * smoothstep(0.55, 0.95, fill);
           float ripple = sin(radial * 95.0 - uTime * 13.0) * 0.0022 * uPouring;
           float microWave = cos(pos.x * 48.0 + uTime * 3.0) * sin(pos.z * 48.0 - uTime * 2.4) * 0.0006;
           float slosh = (pos.x * uSloshX + pos.z * uSloshZ) * 0.22;
-          pos.y += (ripple + microWave + slosh) * vIsTop;
+          pos.y += (foamDome + ripple + microWave + slosh) * vIsTop;
         }
 
         vLocalPos = pos;
@@ -83,6 +85,8 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
       uniform float uGarnishAmount;
       uniform float uArtStyle;
       uniform float uLatteArtProgress;
+      uniform float uWiggleAmount;
+      uniform float uWigglePhase;
       uniform float uIsDark;
       uniform float uGoldenFlow;
 
@@ -122,37 +126,37 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         return v;
       }
 
-      // Razor-Sharp High-Contrast Botanical Rosetta Leaf Pattern (100% halal botanical motif)
-      float rosettaMask(vec2 p, float progress) {
+      // Interactive Botanical Rosetta Leaf Pattern (expands lushly with player finger wiggle!)
+      float rosettaMask(vec2 p, float progress, float wiggleAmt, float wigglePh) {
         float r = length(p);
-        if (r > 0.90) return 0.0;
-        float stem = smoothstep(0.045, 0.015, abs(p.x)) * smoothstep(-0.68, -0.55, p.y) * smoothstep(0.56, 0.42, p.y);
-        float ax = abs(p.x);
-        float curveY = p.y - ax * ax * 0.78;
-        float leafWave = sin(curveY * 22.0) * 0.5 + 0.5;
-        float envelope = smoothstep(0.78, 0.16, r) * smoothstep(-0.62, -0.22, p.y) * smoothstep(0.64, 0.22, p.y);
-        float leaves = smoothstep(0.42, 0.68, leafWave) * envelope * smoothstep(0.03, 0.11, ax);
-        float tip = smoothstep(0.24, 0.11, length((p - vec2(0.0, 0.36)) * vec2(1.18, 0.92)));
+        if (r > 0.92) return 0.0;
+        vec2 wp = p;
+        wp.x += sin(p.y * 8.5 + wigglePh) * 0.065 * wiggleAmt;
+        float stem = smoothstep(0.045, 0.015, abs(wp.x)) * smoothstep(-0.68, -0.55, wp.y) * smoothstep(0.56, 0.42, wp.y);
+        float ax = abs(wp.x);
+        float curveY = wp.y - ax * ax * (0.76 - wiggleAmt * 0.14);
+        float leafWave = sin(curveY * (22.0 + wiggleAmt * 6.0)) * 0.5 + 0.5;
+        float envelope = smoothstep(0.78 + wiggleAmt * 0.09, 0.15, r) * smoothstep(-0.62, -0.20, wp.y) * smoothstep(0.66, 0.22, wp.y);
+        float leaves = smoothstep(0.40, 0.66, leafWave) * envelope * smoothstep(0.03, 0.10, ax);
+        float tip = smoothstep(0.25, 0.11, length((wp - vec2(0.0, 0.36)) * vec2(1.15, 0.92)));
         float bloom = clamp(stem * 0.85 + leaves + tip, 0.0, 1.0);
         return bloom * smoothstep(0.0, 1.0, progress * 1.25 - r * 0.25);
       }
 
-      // Razor-Sharp 3-Tier Layered Tulip Petals
-      float tulipMask(vec2 p, float progress) {
+      float tulipMask(vec2 p, float progress, float wiggleAmt) {
         float total = 0.0;
         for (int i = 0; i < 3; i++) {
           float fi = float(i);
           vec2 c = vec2(0.0, -0.26 + fi * 0.27);
-          vec2 d = (p - c) * vec2(1.0 + fi * 0.14, 1.38);
-          d.y -= abs(d.x) * 0.42;
-          float petal = smoothstep(0.35 - fi * 0.04, 0.22 - fi * 0.03, length(d));
+          vec2 d = (p - c) * vec2(0.96 - wiggleAmt * 0.10 + fi * 0.14, 1.38);
+          d.y -= abs(d.x) * 0.44;
+          float petal = smoothstep(0.36 - fi * 0.04, 0.22 - fi * 0.03, length(d));
           float stepVis = smoothstep(fi * 0.26, fi * 0.26 + 0.26, progress);
           total = max(total, petal * stepVis);
         }
         return clamp(total, 0.0, 1.0);
       }
 
-      // Ceremonial Matcha Whisked Microfoam Vortex
       float matchaVortexMask(vec2 p, float progress, float t) {
         float r = length(p);
         float a = atan(p.y, p.x);
@@ -168,7 +172,6 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
 
         float angle = atan(vLocalPos.z, vLocalPos.x);
 
-        // Rich saturated side-wall strata & cascading milk/matcha marbling ribbons
         vec2 sideUv = vec2(angle * 1.5, vHeightNorm * 4.5);
         float swirlMotion = uTime * (0.28 + uPouring * 0.75);
         float warp = fbm(sideUv + vec2(swirlMotion * 0.35, -swirlMotion * 0.45));
@@ -187,32 +190,31 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         float capMask = smoothstep(0.78, 0.94, h + (warp - 0.5) * 0.06);
         sideCol = mix(sideCol, uFoamColor, capMask);
 
-        // High-contrast top crema canvas so white rosetta/tulip art pops razor-sharp!
+        // Top meniscus: deep roasted crema + fine micro-bubbles + sharp Botanical Latte Art
         vec2 p = vTopUv;
         float rNorm = clamp(length(p), 0.0, 1.0);
         float cremaBorder = smoothstep(0.55, 0.98, rNorm);
-        // Deep rich roasted caramel-espresso crema canvas behind crisp silk-white foam art
         vec3 deepCanvas = mix(uBaseColor * 0.62, uMidColor * 0.72, 0.42);
         float mottle = fbm(p * 4.8 + warp * 0.7);
-        vec3 cremaCanvas = mix(deepCanvas, uMidColor * 0.85, mottle * 0.28);
+        float microBubble = smoothstep(0.76, 0.94, hash21(floor(p * 34.0))) * 0.14;
+        vec3 cremaCanvas = mix(deepCanvas, uMidColor * 0.85, mottle * 0.28 + microBubble);
         cremaCanvas = mix(cremaCanvas, uBaseColor * 0.55, cremaBorder * 0.55);
 
         float artMask = 0.0;
         if (uArtStyle < 0.5) {
-          artMask = rosettaMask(p, uLatteArtProgress);
+          artMask = rosettaMask(p, uLatteArtProgress, uWiggleAmount, uWigglePhase);
         } else if (uArtStyle < 1.5) {
-          artMask = tulipMask(p, uLatteArtProgress);
+          artMask = tulipMask(p, uLatteArtProgress, uWiggleAmount);
         } else if (uArtStyle < 2.5) {
           artMask = matchaVortexMask(p, uLatteArtProgress, uTime);
         } else {
           artMask = smoothstep(0.22, 0.76, rNorm) * (1.0 - smoothstep(0.76, 0.96, rNorm)) * uLatteArtProgress * 0.82;
         }
-        // Crisp bright milk-foam pigment over deep roasted crema canvas + pour ripple ring
+
         float impactRing = smoothstep(0.16, 0.04, abs(rNorm - fract(uTime * 1.8) * 0.65)) * uPouring * 0.45;
-        vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.985, 0.95), 0.45);
+        vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.985, 0.95), 0.48);
         vec3 topCol = mix(cremaCanvas, foamInk, clamp(smoothstep(0.18, 0.62, artMask) * 0.96 + impactRing, 0.0, 1.0));
 
-        // Vivid cocoa / emerald pistachio / crimson saffron garnish dusting on top
         if (uGarnishAmount > 0.01 && vIsTop > 0.1) {
           float speck = hash21(floor(vLocalPos.xz * 420.0));
           float cluster = fbm(vLocalPos.xz * 62.0);
@@ -224,7 +226,6 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         vec3 albedo = mix(sideCol, topCol, vIsTop);
         albedo += vec3(0.12, 0.08, 0.02) * uGoldenFlow * (0.4 + 0.6 * vIsTop);
 
-        // Grounded directional lighting with satin top sheen (never washes out latte art!)
         float ndotl = max(0.0, dot(N, L));
         vec3 H = normalize(L + V);
         float spec = pow(max(0.0, dot(N, H)), mix(52.0, 96.0, 1.0 - vIsTop)) * mix(0.32, 0.16, vIsTop);
@@ -242,11 +243,6 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
   });
 }
 
-/**
- * Animated Tiger-Striped Espresso / Silky Milk / Golden Qahwa Stream Shader!
- * Renders realistic glossy flowing liquid ribbons with animated vertical flow lines
- * and specular rim highlights instead of flat static cylinders.
- */
 export function createAnimatedStreamMaterial(
   primaryHex: string,
   stripeHex: string,
@@ -267,7 +263,6 @@ export function createAnimatedStreamMaterial(
       void main() {
         vUv = uv;
         vec3 pos = position;
-        // Subtle fluid taper & organic pulse along stream descent
         float pulse = 1.0 + sin(uv.y * 18.0 + uTime * 22.0) * 0.08;
         pos.x *= pulse;
         pos.z *= pulse;
@@ -286,7 +281,6 @@ export function createAnimatedStreamMaterial(
       varying vec3 vViewDir;
 
       void main() {
-        // Fast downward flowing tiger stripes / silky ribbons
         float flow = sin((vUv.y * 16.0 + uTime * 16.0) + sin(vUv.x * 12.56) * 0.8) * 0.5 + 0.5;
         vec3 col = mix(uPrimaryColor, uStripeColor, smoothstep(0.32, 0.78, flow));
         vec3 N = normalize(vNormal);

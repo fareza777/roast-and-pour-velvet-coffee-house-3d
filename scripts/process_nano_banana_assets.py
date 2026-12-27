@@ -275,12 +275,16 @@ def main():
     total = 0
     total += slice_icon_grid("icons_grid_1_espresso", 4, 4, [f"drink_{i:02d}.png" for i in range(1, 17)])
     total += slice_icon_grid("icons_grid_2_tea_matcha", 4, 4, [f"drink_{i:02d}.png" for i in range(17, 33)])
-    total += slice_icon_grid("icons_grid_3_coldbrew_sig", 4, 4, [f"drink_{i:02d}.png" for i in range(33, 49)])
+    if find_latest_artifact("specialty_coffee_drink_icons_4x4"):
+        total += slice_icon_grid("specialty_coffee_drink_icons_4x4", 4, 4, [f"drink_{i:02d}.png" for i in range(33, 49)])
+    else:
+        total += slice_icon_grid("icons_grid_3_coldbrew_sig", 4, 4, [f"drink_{i:02d}.png" for i in range(33, 49)])
     if find_latest_artifact("velvet_coffee_hud_icons_4x4"):
         total += slice_icon_grid("velvet_coffee_hud_icons_4x4", 4, 4, [f"gear_{i:02d}.png" for i in range(1, 17)])
     else:
         total += slice_icon_grid("icons_grid_4_gear_ingred", 4, 4, [f"gear_{i:02d}.png" for i in range(1, 17)])
-    total += slice_icon_grid("icons_grid_5_extra_venues", 3, 3, [
+    grid5_prefix = "velvet_coffee_3x3_spritesheet" if find_latest_artifact("velvet_coffee_3x3_spritesheet") else "icons_grid_5_extra_venues"
+    total += slice_icon_grid(grid5_prefix, 3, 3, [
         "drink_49.png", "drink_50.png", "drink_51.png", "drink_52.png",
         "venue_01.png", "venue_02.png", "venue_03.png", "venue_04.png", "venue_05.png"
     ])

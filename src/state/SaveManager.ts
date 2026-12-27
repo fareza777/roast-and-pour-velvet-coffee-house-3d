@@ -4,7 +4,10 @@ import {
   DAILY_REWARDS_CATALOG,
   DRINKS_CATALOG,
   EQUIPMENT_CATALOG,
+  ROAST_LAB_CATALOG,
   VENUES_CATALOG,
+  type DrinkCategory,
+  type RoastLabBeanDef,
   getEquipmentCost,
 } from '../data/gameCatalog';
 
@@ -62,6 +65,8 @@ export interface GameSaveData {
   onboardingCompleted: boolean;
   hasRatedApp: boolean;
   vipRushEndsAt: number;
+  activeRoastLabId: string;
+  roastLabEndsAt: number;
   stats: SaveStats;
   settings: SaveSettings;
 }
@@ -171,6 +176,8 @@ export function createDefaultSave(): GameSaveData {
     onboardingCompleted: false,
     hasRatedApp: false,
     vipRushEndsAt: 0,
+    activeRoastLabId: '',
+    roastLabEndsAt: 0,
     stats: {
       cupsServed: 0,
       perfectExtractions: 0,
@@ -239,6 +246,8 @@ function sanitizeSave(raw: unknown): GameSaveData {
     onboardingCompleted: Boolean(r.onboardingCompleted),
     hasRatedApp: Boolean(r.hasRatedApp),
     vipRushEndsAt: safeNum(r.vipRushEndsAt, 0, 0),
+    activeRoastLabId: typeof r.activeRoastLabId === 'string' ? r.activeRoastLabId : '',
+    roastLabEndsAt: safeNum(r.roastLabEndsAt, 0, 0),
     stats: {
       cupsServed: Math.floor(safeNum(r.stats?.cupsServed, 0)),
       perfectExtractions: Math.floor(safeNum(r.stats?.perfectExtractions, 0)),
@@ -358,6 +367,33 @@ export class SaveManager {
     const base = Math.max(now, this.data.vipRushEndsAt);
     this.data.vipRushEndsAt = base + minutes * 60 * 1000;
     this.scheduleSave();
+  }
+
+  // ---- Roast Lab Single-Origin House Bean Special ----
+  public getActiveRoastLabBean(): RoastLabBeanDef | null {
+    if (!this.data.activeRoastLabId || this.data.roastLabEndsAt <= Date.now()) return null;
+    return ROAST_LAB_CATALOG.find((b) => b.id === this.data.activeRoastLabId) ?? null;
+  }
+
+  public getRoastLabRemainSec(): number {
+    return Math.max(0, Math.ceil((this.data.roastLabEndsAt - Date.now()) / 1000));
+  }
+
+  public startRoastLabBatch(beanId: string, freeViaAd = false): boolean {
+    const bean = ROAST_LAB_CATALOG.find((b) => b.id === beanId);
+    if (!bean) return false;
+    if (!freeViaAd && !this.spendCoins(bean.costCoins)) return false;
+    this.data.activeRoastLabId = bean.id;
+    this.data.roastLabEndsAt = Date.now() + bean.durationMins * 60 * 1000;
+    this.scheduleSave();
+    return true;
+  }
+
+  public getRoastLabBonusFor(category: DrinkCategory, roast: 'light' | 'medium' | 'dark'): { profitMult: number; xpMult: number } {
+    const active = this.getActiveRoastLabBean();
+    if (!active) return { profitMult: 1, xpMult: 1 };
+    const matches = active.targetCategories.includes(category) || active.targetRoasts.includes(roast);
+    return matches ? { profitMult: active.profitMult, xpMult: active.xpMult } : { profitMult: 1, xpMult: 1 };
   }
 
   public getXpForNextLevel(level = this.data.baristaLevel): number {

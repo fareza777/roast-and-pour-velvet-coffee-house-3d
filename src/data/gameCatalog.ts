@@ -78,6 +78,75 @@ export interface DailyRewardDef {
   iconPath: string;
 }
 
+export interface RoastLabBeanDef {
+  id: string;
+  name: string;
+  origin: string;
+  iconPath: string;
+  costCoins: number;
+  durationMins: number;
+  profitMult: number;
+  xpMult: number;
+  targetCategories: DrinkCategory[];
+  targetRoasts: RoastProfileId[];
+  tastingProfile: string;
+}
+
+export const ROAST_LAB_CATALOG: RoastLabBeanDef[] = [
+  {
+    id: 'ethiopian_yirgacheffe',
+    name: 'Ethiopian Yirgacheffe Lot',
+    origin: 'Gedeb Highlands · Washed Light Roast',
+    iconPath: './assets/icons/gear_01.png',
+    costCoins: 140,
+    durationMins: 10,
+    profitMult: 1.30,
+    xpMult: 1.30,
+    targetCategories: ['cold_brew', 'espresso'],
+    targetRoasts: ['light'],
+    tastingProfile: 'Floral jasmine blossom, bergamot citrus clarity, and white peach honey elevating all Light Roast and Pour-Over cups by +30% profit & Aroma XP.',
+  },
+  {
+    id: 'yemeni_matari',
+    name: 'Yemeni Bani Matar Reserve',
+    origin: 'Terraced Highlands · Natural Medium',
+    iconPath: './assets/icons/gear_02.png',
+    costCoins: 185,
+    durationMins: 10,
+    profitMult: 1.30,
+    xpMult: 1.30,
+    targetCategories: ['arabic_spiced', 'espresso'],
+    targetRoasts: ['medium'],
+    tastingProfile: 'Heirloom sun-dried Arabica with green cardamom spice, Medjool date sweetness, and dark cacao lifting Medium Roast & Arabic Qahwa orders by +30%.',
+  },
+  {
+    id: 'sumatra_mandheling',
+    name: 'Sumatra Mandheling Atelier',
+    origin: 'Aceh Gayo · Velvet Dark Espresso',
+    iconPath: './assets/icons/gear_03.png',
+    costCoins: 220,
+    durationMins: 10,
+    profitMult: 1.35,
+    xpMult: 1.30,
+    targetCategories: ['espresso', 'signature'],
+    targetRoasts: ['dark'],
+    tastingProfile: 'Syrupy full-bodied Indonesian dark roast boasting cedar spice, glossy tiger crema, and roasted hazelnut lifting Dark Roast & Signature brews by +35%.',
+  },
+  {
+    id: 'uji_ceremonial_matcha',
+    name: 'Uji First-Harvest Tencha',
+    origin: 'Kyoto Shade-Grown · Stone-Milled',
+    iconPath: './assets/icons/gear_04.png',
+    costCoins: 200,
+    durationMins: 10,
+    profitMult: 1.35,
+    xpMult: 1.35,
+    targetCategories: ['matcha_tea'],
+    targetRoasts: ['light', 'medium'],
+    tastingProfile: 'Vibrant emerald spring-harvest stone-milled ceremonial matcha with creamy umami sweetness boosting all Matcha & Botanical Tea earnings by +35%.',
+  },
+];
+
 const RAW_DRINKS: Array<Omit<DrinkRecipe, 'index' | 'vesselId' | 'iconPath'>> = [
   // === 1-16: ESPRESSO & CLASSIC MILK COFFEES ===
   {

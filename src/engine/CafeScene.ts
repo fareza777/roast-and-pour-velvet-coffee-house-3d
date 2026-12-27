@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { DrinkRecipe, VenueDef } from '../data/gameCatalog';
 import type { ThemeMode } from '../state/SaveManager';
 import {
@@ -13,7 +17,7 @@ import {
 } from '../shaders/steamShader';
 import { createProceduralPBRTextures, type ProceduralPBRSet } from './ProceduralTextures';
 
-export type BaristaStage = 'grind' | 'extract' | 'ice' | 'pour' | 'garnish' | 'sliding';
+export type BaristaStage = 'grind' | 'extract' | 'steam' | 'ice' | 'pour' | 'garnish' | 'sliding';
 export type PourToolType = 'pitcher' | 'chasen' | 'dallah' | 'kettle';
 
 interface VesselMeta {
@@ -58,20 +62,21 @@ const GARNISH_HEX: Record<string, string> = {
 };
 
 /**
- * Overhauled v1.2.0 Flagship Three.js Studio Cafe Engine
- * - High-Contrast Studio HDRI reflections so brushed brass, copper & chrome look genuinely metallic (NEVER flat white!).
- * - Full 512px diffuse albedo + normal + roughness maps + Cycles AO + soft grounding Contact Shadows.
- * - Razor-sharp, accurate, unmissable 4-stage animations:
- *     1. GRIND & TAMP: Centered burr grinder closeup -> thick grounds stream -> brass tamper press -> portafilter fly & 55deg lock-in!
- *     2. EXTRACT / WHISK / BLOOM: Exact alignment under twin chrome spouts with animated tiger-striped espresso streams,
- *        live 3D gauge needle, rapid bamboo chasen W-whisking, or parabolic brass dallah/gooseneck spiral pour!
- *     3. ICE & POUR: Sharp translucent crystal ice drops with splash crown ring -> parabolic curved pour ribbon ->
- *        high-contrast blooming Botanical Latte Art (Rosetta / Tulip / Matcha Vortex / Golden Halo)!
- *     4. GARNISH & SLIDE: Animated brushed-brass spice shaker tilting twice -> velvety tray slide with inertial slosh!
+ * Flagship v1.3.0 Three.js WebGL2 Studio Cafe Engine
+ * - High-Poly Sculpted Blender 5.3 Hero Tools (`hero_tools.glb`): Flared Milk Pitcher,
+ *   Hammered Arabic Dallah, 32-Tine Bamboo Chasen, Walnut-Brass Tamper, Faceted Spice Shaker & Wall Clock.
+ * - Real Analog Pressure Dial Texture (`gauge_brass.png`) mapped onto 3D espresso machine gauges.
+ * - Mobile-Safe Selective Warm Bloom (`EffectComposer` + high-threshold `UnrealBloomPass` + `OutputPass`).
+ * - Living Cafe Atmosphere: Real-time ticking Brass Analog Wall Clock, Sunlit Golden Dust Motes,
+ *   and gentle morning breeze botanical foliage sway.
+ * - Steam Wand Microfoam Frothing (60–65°C), Interactive Pitcher Wiggle for Botanical Latte Art,
+ *   9.0 Bar Bullseye Micro-Zoom, and 360° Barista Photo Showcase Turntable Mode!
  */
 export class CafeScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer;
+  private bloomPass: UnrealBloomPass;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private clock = new THREE.Clock();
@@ -97,6 +102,14 @@ export class CafeScene {
   private sunbeamMat: THREE.ShaderMaterial;
   private sunbeamMesh: THREE.Mesh;
   private rainWindowMat: THREE.ShaderMaterial;
+
+  // Living Atmosphere: Dust Motes, Botanical Foliage, Analog Wall Clock
+  private dustMotesPoints!: THREE.Points;
+  private dustBasePos!: Float32Array;
+  private botanicalNodes: THREE.Object3D[] = [];
+  private wallClockGroup = new THREE.Group();
+  private clockHourPivot: THREE.Object3D | null = null;
+  private clockMinutePivot: THREE.Object3D | null = null;
 
   // Loaded Blender GLB Groups
   private espressoGroup = new THREE.Group();
@@ -129,15 +142,16 @@ export class CafeScene {
   private steamMat: THREE.ShaderMaterial;
   private wandSteamMesh: THREE.Mesh;
   private wandSteamMat: THREE.ShaderMaterial;
+  private pitcherMilkSwirlMesh!: THREE.Mesh;
 
-  // Stage 1: Hero Portafilter + Rising Grounds Cone + Continuous Grounds Stream + Brass Tamper
+  // Stage 1: Hero Portafilter + Rising Grounds Cone + Grounds Stream + Sculpted Blender Tamper
   private heroPortafilterGroup = new THREE.Group();
   private groundsMoundMesh!: THREE.Mesh;
   private groundsStreamMesh!: THREE.Mesh;
   private tamperGroup = new THREE.Group();
-  private tampSequenceT = -1; // 0..0.44 tamp press, 0.44..1.0 fly & twist lock into espresso group!
+  private tampSequenceT = -1;
 
-  // Stage 2 & 3: Animated Parabolic Streams + 4 Category Tools + Splash Crown Ring + Brass Spice Shaker
+  // Stage 2, 2.5 (Steam), 3 & 4: Sculpted Blender Hero Tools + Animated Streams
   private activePourTool: PourToolType = 'pitcher';
   private pourPitcherGroup = new THREE.Group();
   private bambooWhiskGroup = new THREE.Group();
@@ -159,11 +173,19 @@ export class CafeScene {
   private particles: ParticleItem[] = [];
   private coinMeshes: ParticleItem[] = [];
 
-  // Camera Choreography
-  private camPosTarget = new THREE.Vector3(-0.34, 0.44, 1.02);
-  private camLookCurrent = new THREE.Vector3(-0.46, 0.19, -0.04);
-  private camLookTarget = new THREE.Vector3(-0.46, 0.19, -0.04);
+  // Camera Choreography + Bullseye Micro-Zoom + 360 Showcase Turntable
+  private camPosTarget = new THREE.Vector3(-0.34, 0.44, 1.18);
+  private camLookCurrent = new THREE.Vector3(-0.36, 0.20, -0.06);
+  private camLookTarget = new THREE.Vector3(-0.36, 0.20, -0.06);
   private cameraKickY = 0;
+  private bullseyeZoomActive = false;
+  private showcaseMode = false;
+  private showcaseAngle = 0;
+  private hitStopTimer = 0;
+
+  // Interactive Pitcher Wiggle State (Stage 3 Pour)
+  private pourWiggleX = 0; // -1..+1 horizontal finger sway
+  private pourWiggleRichness = 0; // 0..1 accumulated rosette wiggle craft
 
   // Gameplay Visual State
   private currentDrink: DrinkRecipe | null = null;
@@ -171,6 +193,7 @@ export class CafeScene {
   private isActionHeld = false;
   private grindProgress = 0;
   private extractPressure = 0;
+  private steamTempNorm = 0;
   private fillLevel = 0;
   private swirlProgress = 0;
   private latteArtProgress = 0;
@@ -189,15 +212,18 @@ export class CafeScene {
     this.container = container;
     this.pbrSet = createProceduralPBRTextures();
 
+    const initW = container.clientWidth || window.innerWidth;
+    const initH = Math.max(1, container.clientHeight || window.innerHeight);
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+    this.renderer.setSize(initW, initH);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94; // Calibrated filmic exposure — ZERO blown-out white!
+    this.renderer.toneMappingExposure = 0.94;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -207,26 +233,34 @@ export class CafeScene {
     this.scene.background = new THREE.Color('#D5C2A8');
     this.scene.fog = new THREE.Fog('#D5C2A8', 4.4, 9.5);
 
-    this.camera = new THREE.PerspectiveCamera(
-      52,
-      (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
-      0.06,
-      20,
-    );
+    this.camera = new THREE.PerspectiveCamera(52, initW / initH, 0.06, 20);
     this.updateResponsiveFov();
     this.camera.position.copy(this.camPosTarget);
     this.camera.lookAt(this.camLookCurrent);
+
+    // Mobile-Safe Selective Warm Bloom Post-Processing Pipeline
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.composer.setSize(initW, initH);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(initW, initH),
+      0.09, // Crisp subtle glint — zero white haze!
+      0.26, // Tight cinematic radius
+      1.55, // High HDR threshold so white ceramic & hinoki stay 100% razor-sharp
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.buildHighContrastStudioEnvironments();
     this.scene.environment = this.envLightTex;
 
     // Grounded High-Contrast Sunlit Japanese-Nordic Lighting Rig
-    this.hemiLight = new THREE.HemisphereLight('#F7E8D2', '#5C4028', 0.54);
+    this.hemiLight = new THREE.HemisphereLight('#F7E8D2', '#5C4028', 0.48);
     this.scene.add(this.hemiLight);
 
-    // Primary Golden Morning Key Sun casting razor-sharp 2048px shadows across slats & espresso bar!
-    this.sunLight = new THREE.DirectionalLight('#FFE0AE', 2.75);
+    this.sunLight = new THREE.DirectionalLight('#FFE0AE', 2.15);
     this.sunLight.position.set(1.8, 2.55, 1.35);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -240,28 +274,23 @@ export class CafeScene {
     this.sunLight.shadow.normalBias = 0.015;
     this.scene.add(this.sunLight);
 
-    // Cool subtle architectural shadow fill for crisp warm-vs-cool form separation
     this.fillLight = new THREE.DirectionalLight('#BCD4EC', 0.38);
     this.fillLight.position.set(-2.0, 1.1, 1.4);
     this.scene.add(this.fillLight);
 
-    // Warm brass back-rim edge light separating chrome & porcelain silhouettes cleanly
     this.rimLight = new THREE.DirectionalLight('#FFD18A', 0.72);
     this.rimLight.position.set(-0.6, 1.8, -1.8);
     this.scene.add(this.rimLight);
 
-    // Golden Aroma Surge 5x Fever warm accent light
     this.surgeLight = new THREE.PointLight('#FFC04C', 0.0, 2.4, 1.8);
     this.surgeLight.position.set(0.0, 0.52, 0.28);
     this.scene.add(this.surgeLight);
 
-    // Barista Under-Group Warm Work Light (just like flagship La Marzocco/Slayer espresso bars!)
-    // Illuminates recessed bronze backplate, chrome drip grille, cup & twin golden crema streams cleanly!
-    const groupWorkLight = new THREE.PointLight('#FFD799', 1.65, 0.95, 1.5);
+    // Barista Under-Group Warm Work Light illuminating drip tray & twin golden crema streams
+    const groupWorkLight = new THREE.PointLight('#FFD799', 1.05, 0.90, 1.6);
     groupWorkLight.position.set(-0.15, 0.28, 0.06);
     this.scene.add(groupWorkLight);
 
-    // 3 Warm Amber Pendant Point Lights (illuminate dramatically in Dark Mode)
     for (const px of [-0.78, 0.0, 0.78]) {
       const pl = new THREE.PointLight('#FFA94A', 0.22, 3.2, 1.6);
       pl.position.set(px, 1.08, 0.05);
@@ -269,27 +298,28 @@ export class CafeScene {
       this.pendantLights.push(pl);
     }
 
-    // Window backdrop plane behind slatted blinds
+    // Window backdrop & sunbeam shafts
     this.rainWindowMat = createRainWindowMaterial();
     const winPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 1.82), this.rainWindowMat);
     winPlane.position.set(0, 0.92, -1.33);
     this.scene.add(winPlane);
 
-    // Subtle golden sunbeam shafts
     this.sunbeamMat = createSunbeamMaterial();
     this.sunbeamMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.55), this.sunbeamMat);
     this.sunbeamMesh.position.set(0.02, 0.72, -0.52);
     this.sunbeamMesh.rotation.set(Math.PI * 0.27, 0, -0.06);
     this.scene.add(this.sunbeamMesh);
 
-    // High-contrast Botanical Latte Art Liquid Shader
+    this.buildSunlitDustMotes();
+
+    // High-contrast 3D Meniscus & Botanical Latte Art Liquid Shader
     this.liquidMat = createLiquidShaderMaterial();
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 32, 6, false);
     unitCyl.translate(0, 0.5, 0);
     this.liquidMesh = new THREE.Mesh(unitCyl, this.liquidMat);
     this.liquidMesh.visible = false;
 
-    // Soft sunlit glass caustics halo projected onto wooden tray
+    // Soft sunlit glass caustics halo on tray
     this.causticsMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.18, 0.18),
       new THREE.MeshBasicMaterial({
@@ -304,7 +334,7 @@ export class CafeScene {
     this.causticsMesh.position.set(-0.02, 0.017, 0.0);
     this.trayGroup.add(this.causticsMesh);
 
-    // Volumetric Steam Plumes above cup + steam wand
+    // Volumetric Steam Plumes above cup + left chrome steam wand
     this.steamMat = createVolumetricSteamMaterial();
     for (let i = 0; i < 2; i++) {
       const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.22, 4, 8), this.steamMat);
@@ -315,11 +345,11 @@ export class CafeScene {
     }
     this.wandSteamMat = createVolumetricSteamMaterial();
     this.wandSteamMat.uniforms.uOpacity.value = 0.0;
-    this.wandSteamMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.19, 4, 8), this.wandSteamMat);
-    this.wandSteamMesh.position.set(-0.30, 0.14, 0.02);
+    this.wandSteamMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.22, 4, 8), this.wandSteamMat);
+    this.wandSteamMesh.position.set(-0.30, 0.17, 0.02);
     this.scene.add(this.wandSteamMesh);
 
-    // Animated Tiger-Striped Twin Espresso Extraction Streams (luminous molten golden crema ribbons!)
+    // Luminous Molten Golden Tiger-Striped Twin Espresso Extraction Streams
     this.espressoStreamMat = createAnimatedStreamMaterial('#78300A', '#F6BF5E');
     const esCurveL = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0.165, 0),
@@ -337,7 +367,7 @@ export class CafeScene {
     this.espressoStreamR.visible = false;
     this.scene.add(this.espressoStreamL, this.espressoStreamR);
 
-    // Animated Curved Parabolic Milk / Matcha / Qahwa Pouring Ribbon!
+    // Animated Curved Parabolic Pouring Ribbon
     this.pourStreamMat = createAnimatedStreamMaterial('#FFF9F0', '#E8D6BC');
     const pourCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.056, 0.215, 0),
@@ -349,7 +379,7 @@ export class CafeScene {
     this.milkPourStream.visible = false;
     this.scene.add(this.milkPourStream);
 
-    // Crisp Circular Splash Crown Ring (fires when ice drops into liquid!)
+    // Crisp Circular Splash Crown Ring
     this.splashRingMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.012, 0.028, 24),
       new THREE.MeshBasicMaterial({ color: '#FFFDF8', transparent: true, opacity: 0.0, side: THREE.DoubleSide }),
@@ -358,16 +388,23 @@ export class CafeScene {
     this.splashRingMesh.visible = false;
     this.activeVesselWrapper.add(this.splashRingMesh);
 
-    // Build Grounding Contact Shadows, Choreography Props, Category Tools, Shaker, Venues & Gear Evolution
-    this.buildHeroPortafilterAndTamper();
-    this.buildCategoryPourTools();
-    this.buildSpiceShaker();
+    // Swirling white milk disc inside sculpted Blender milk pitcher (visible during Steam Wand frothing!)
+    this.pitcherMilkSwirlMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.033, 24),
+      new THREE.MeshStandardMaterial({ color: '#FFFBF2', roughness: 0.16 }),
+    );
+    this.pitcherMilkSwirlMesh.rotation.x = -Math.PI * 0.5;
+    this.pitcherMilkSwirlMesh.position.set(0, 0.032, 0);
+    this.pourPitcherGroup.add(this.pitcherMilkSwirlMesh);
+
+    this.buildHeroPortafilter();
+    this.buildPourKettleFallback();
     this.buildVenueArchitecturalProps();
     this.buildEquipmentEvolutionAccents();
     this.buildIceCubes();
     this.buildParticlePools();
 
-    // Attach active vessel + cup grounding shadow onto wooden serving tray
+    // Grounding shadows on wooden serving tray & cup
     const cupShadow = this.makeContactShadow(0.14, 0.14, 0.55);
     cupShadow.position.set(-0.02, 0.0155, 0.0);
     this.trayGroup.add(cupShadow);
@@ -380,6 +417,14 @@ export class CafeScene {
     this.activeVesselWrapper.add(this.condensationGroup);
     this.trayGroup.add(this.activeVesselWrapper);
 
+    // Initially hide dynamic action tools
+    this.tamperGroup.visible = false;
+    this.pourPitcherGroup.visible = false;
+    this.bambooWhiskGroup.visible = false;
+    this.brassDallahGroup.visible = false;
+    this.pourKettleGroup.visible = false;
+    this.spiceShakerGroup.visible = false;
+
     this.scene.add(
       this.counterGroup,
       this.espressoGroup,
@@ -390,6 +435,7 @@ export class CafeScene {
       this.coldBrewTwinGroup,
       this.clocheGroup,
       this.trayGroup,
+      this.wallClockGroup,
       this.heroPortafilterGroup,
       this.groundsStreamMesh,
       this.tamperGroup,
@@ -401,6 +447,29 @@ export class CafeScene {
     );
 
     window.addEventListener('resize', this.handleResize);
+  }
+
+  private buildSunlitDustMotes(): void {
+    const count = 64;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 1.9;
+      pos[i * 3 + 1] = 0.14 + Math.random() * 1.15;
+      pos[i * 3 + 2] = -0.8 + Math.random() * 1.3;
+    }
+    this.dustBasePos = new Float32Array(pos);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: '#FFE7B5',
+      size: 0.014,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.dustMotesPoints = new THREE.Points(geo, mat);
+    this.scene.add(this.dustMotesPoints);
   }
 
   private makeContactShadow(w: number, d: number, opacity = 0.6): THREE.Mesh {
@@ -421,18 +490,10 @@ export class CafeScene {
     this.onColdBrewDripCallback = fn;
   }
 
-  /**
-   * High-Contrast Studio HDRI Environment Map!
-   * CRITICAL FOR PHOTOREALISTIC METAL: Dark espresso-bar ceiling/walls contrasted against
-   * crisp sunlit window strips make brushed brass, copper & chrome look genuinely metallic
-   * instead of flat white/lemon-yellow!
-   */
   private buildHighContrastStudioEnvironments(): void {
     const createStudioEnv = (isDark: boolean) => {
       const envScene = new THREE.Scene();
-      // Deep rich warm architectural room tone (creates dark contrast bands on gleaming metals!)
       envScene.background = new THREE.Color(isDark ? '#0B0806' : '#4E3A2A');
-
       const panels: Array<[THREE.Vector3, THREE.Vector3, string, number]> = isDark
         ? [
             [new THREE.Vector3(0, 3.0, 0), new THREE.Vector3(3.2, 0.1, 1.2), '#FFAE52', 4.5],
@@ -440,15 +501,10 @@ export class CafeScene {
             [new THREE.Vector3(2.6, 1.4, 2.0), new THREE.Vector3(0.1, 1.8, 2.0), '#4B6994', 1.4],
           ]
         : [
-            // Overhead warm skylight softbox strip
             [new THREE.Vector3(0, 3.6, 0.6), new THREE.Vector3(4.2, 0.1, 1.4), '#FFF4DE', 3.2],
-            // Crisp golden right sunlit window key reflection panel
             [new THREE.Vector3(3.2, 1.8, 1.8), new THREE.Vector3(0.1, 2.2, 2.6), '#FFE0A4', 4.2],
-            // Cool north architectural window fill reflection panel
             [new THREE.Vector3(-3.2, 1.6, 1.6), new THREE.Vector3(0.1, 2.0, 2.2), '#DCEBFF', 2.2],
-            // Warm slatted back window rim glow
             [new THREE.Vector3(0, 1.8, -3.2), new THREE.Vector3(2.6, 2.0, 0.1), '#FFE7BE', 2.8],
-            // Deep dark walnut floor bounce to anchor underside metallic reflections!
             [new THREE.Vector3(0, -2.5, 0), new THREE.Vector3(7, 0.1, 7), '#2B1B10', 1.0],
           ];
       for (const [pos, scale, color, mult] of panels) {
@@ -466,11 +522,11 @@ export class CafeScene {
     this.envDarkTex = createStudioEnv(true);
   }
 
-  private buildHeroPortafilterAndTamper(): void {
+  private buildHeroPortafilter(): void {
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.18, 0.18),
       roughnessMap: this.pbrSet.brassRoughness,
       metalness: 0.92,
       roughness: 0.24,
@@ -509,102 +565,27 @@ export class CafeScene {
     this.heroPortafilterGroup.position.set(-0.50, 0.128, -0.02);
     this.heroPortafilterGroup.rotation.y = 0.28;
 
-    // Visible continuous animated coffee-grounds cascade stream out of grinder chute!
     const groundsStreamMat = createAnimatedStreamMaterial('#281105', '#4D2612');
     this.groundsStreamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.013, 0.10, 12), groundsStreamMat);
     this.groundsStreamMesh.position.set(-0.50, 0.185, -0.02);
     this.groundsStreamMesh.visible = false;
-
-    // Gleaming Calibrated Brushed-Brass & Chocolate-Walnut Tamper
-    const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.039, 0.015, 28), steelMat);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.032, 0.020, 24), brassMat);
-    collar.position.y = 0.017;
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.016, 0.072, 20), walnutMat);
-    grip.position.y = 0.062;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.024, 18, 12), brassMat);
-    cap.scale.set(1, 0.45, 1);
-    cap.position.y = 0.098;
-    this.tamperGroup.add(baseDisc, collar, grip, cap);
-    this.tamperGroup.visible = false;
   }
 
-  private buildCategoryPourTools(): void {
+  private buildPourKettleFallback(): void {
     const ceramicMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.ceramicMap,
       normalMap: this.pbrSet.stonewareNormal,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughnessMap: this.pbrSet.stonewareRoughness,
       roughness: 0.24,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: this.pbrSet.brassRoughness,
+      normalScale: new THREE.Vector2(0.16, 0.16),
       metalness: 0.92,
       roughness: 0.22,
       envMapIntensity: 1.5,
     });
-    const bambooMat = new THREE.MeshStandardMaterial({
-      map: this.pbrSet.hinokiMap,
-      normalMap: this.pbrSet.hinokiNormal,
-      roughness: 0.42,
-    });
-    const walnutMat = new THREE.MeshStandardMaterial({
-      map: this.pbrSet.walnutMap,
-      normalMap: this.pbrSet.walnutNormal,
-      roughness: 0.34,
-    });
-
-    // 1. Ceramic & Brushed-Brass Milk Steaming Pitcher (with pouring lip!)
-    const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.044, 0.112, 24), ceramicMat);
-    const pRim = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.008, 24), brassMat);
-    pRim.position.y = 0.054;
-    const pSpout = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.026, 12), brassMat);
-    pSpout.position.set(-0.038, 0.048, 0);
-    pSpout.rotation.z = Math.PI * 0.42;
-    const pHandle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0048, 10, 20, Math.PI), brassMat);
-    pHandle.position.set(0.042, 0.0, 0);
-    pHandle.rotation.z = -Math.PI * 0.5;
-    this.pourPitcherGroup.add(pBody, pRim, pSpout, pHandle);
-    this.pourPitcherGroup.visible = false;
-
-    // 2. Handmade 16-Tine Bamboo Chasen Matcha Whisk
-    const wHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.056, 20), bambooMat);
-    wHandle.position.y = 0.068;
-    const wThread = new THREE.Mesh(new THREE.TorusGeometry(0.015, 0.0028, 8, 20), walnutMat);
-    wThread.rotation.x = Math.PI * 0.5;
-    wThread.position.y = 0.042;
-    this.bambooWhiskGroup.add(wHandle, wThread);
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.0015, 0.0022, 0.068, 6), bambooMat);
-      tine.position.set(Math.cos(ang) * 0.022, 0.008, Math.sin(ang) * 0.022);
-      tine.rotation.z = -Math.cos(ang) * 0.28;
-      tine.rotation.x = Math.sin(ang) * 0.28;
-      this.bambooWhiskGroup.add(tine);
-    }
-    this.bambooWhiskGroup.visible = false;
-
-    // 3. Hammered Brushed-Brass Arabic Dallah
-    const dBelly = new THREE.Mesh(new THREE.SphereGeometry(0.046, 24, 18), brassMat);
-    dBelly.scale.set(1.0, 1.12, 1.0);
-    const dNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.055, 24), brassMat);
-    dNeck.position.y = 0.062;
-    const dLid = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.055, 24), brassMat);
-    dLid.position.y = 0.115;
-    const dFinial = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 10), brassMat);
-    dFinial.position.y = 0.146;
-    const dSpout = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.088, 14), brassMat);
-    dSpout.position.set(-0.058, 0.042, 0);
-    dSpout.rotation.z = 1.05;
-    const dHandle = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0045, 10, 20, Math.PI * 1.15), brassMat);
-    dHandle.position.set(0.044, 0.032, 0);
-    dHandle.rotation.z = -Math.PI * 0.55;
-    this.brassDallahGroup.add(dBelly, dNeck, dLid, dFinial, dSpout, dHandle);
-    this.brassDallahGroup.visible = false;
-
-    // 4. Matte-White & Brass Gooseneck Pour-Over Kettle
+    const walnutMat = new THREE.MeshStandardMaterial({ map: this.pbrSet.walnutMap, roughness: 0.34 });
     const kBody = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.048, 0.105, 24), ceramicMat);
     const kLid = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.039, 0.009, 24), brassMat);
     kLid.position.y = 0.056;
@@ -617,38 +598,13 @@ export class CafeScene {
     kHandle.position.set(0.048, 0.0, 0);
     kHandle.rotation.z = -Math.PI * 0.5;
     this.pourKettleGroup.add(kBody, kLid, kKnob, kSpout, kHandle);
-    this.pourKettleGroup.visible = false;
-  }
-
-  private buildSpiceShaker(): void {
-    const brassMat = new THREE.MeshStandardMaterial({
-      map: this.pbrSet.brassMap,
-      normalMap: this.pbrSet.brassNormal,
-      metalness: 0.92,
-      roughness: 0.22,
-      envMapIntensity: 1.5,
-    });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#5C3016',
-      roughness: 0.14,
-      transparent: true,
-      opacity: 0.85,
-      clearcoat: 1.0,
-    });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.072, 20), glassMat);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.018, 20), brassMat);
-    cap.position.y = 0.044;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 10), brassMat);
-    dome.scale.set(1, 0.45, 1);
-    dome.position.y = 0.053;
-    this.spiceShakerGroup.add(body, cap, dome);
-    this.spiceShakerGroup.visible = false;
   }
 
   private buildVenueArchitecturalProps(): void {
     const brassMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
+      normalScale: new THREE.Vector2(0.18, 0.18),
       metalness: 0.90,
       roughness: 0.24,
       envMapIntensity: 1.45,
@@ -661,7 +617,7 @@ export class CafeScene {
     const washiMat = new THREE.MeshStandardMaterial({
       color: '#FFECC2',
       emissive: '#FFAA44',
-      emissiveIntensity: 0.95,
+      emissiveIntensity: 1.15,
       roughness: 0.85,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
@@ -721,6 +677,7 @@ export class CafeScene {
         frond.scale.set(0.55, 1.45, 0.25);
         frond.position.set(px + Math.cos(ang) * 0.06, 0.20 + (f % 2) * 0.04, 0.18 + Math.sin(ang) * 0.06);
         frond.rotation.set(Math.sin(ang) * 0.5, ang, Math.cos(ang) * 0.4);
+        this.botanicalNodes.push(frond);
         this.venuePropGroups[2].add(frond);
       }
     }
@@ -761,8 +718,9 @@ export class CafeScene {
     const goldMat = new THREE.MeshStandardMaterial({
       map: this.pbrSet.brassMap,
       normalMap: this.pbrSet.brassNormal,
+      normalScale: new THREE.Vector2(0.16, 0.16),
       emissive: '#7E520E',
-      emissiveIntensity: 0.28,
+      emissiveIntensity: 0.32,
       metalness: 0.96,
       roughness: 0.14,
       envMapIntensity: 1.65,
@@ -864,10 +822,24 @@ export class CafeScene {
 
   public async loadAllModels(onProgress?: (pct: number) => void): Promise<void> {
     const loader = new GLTFLoader();
+    const texLoader = new THREE.TextureLoader();
     const loadGlb = (file: string) =>
       new Promise<THREE.Group>((resolve, reject) => {
         loader.load(`./assets/models/${file}`, (gltf) => resolve(gltf.scene), undefined, reject);
       });
+
+    // Load Nano Banana 0-12 bar pressure dial texture for real 3D espresso machine gauges!
+    const gaugeDialTex = await new Promise<THREE.Texture | null>((resolve) => {
+      texLoader.load(
+        './assets/gui/gauge_brass.png',
+        (t) => {
+          t.colorSpace = THREE.SRGBColorSpace;
+          resolve(t);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
 
     const metaRes = await fetch('./assets/models/vessels_meta.json');
     this.vesselMeta = (await metaRes.json()) as Record<string, VesselMeta>;
@@ -875,10 +847,32 @@ export class CafeScene {
     const queue: Array<[string, (g: THREE.Group) => void]> = [
       ['cafe_counter.glb', (g) => {
         this.enhanceMaterials(g, true);
+        g.traverse((o) => {
+          if (o.name.startsWith('BotanicalLeaf_') || o.name.startsWith('BotanicalStem_')) {
+            this.botanicalNodes.push(o);
+          }
+        });
         this.counterGroup.add(g);
       }],
       ['espresso_machine.glb', (g) => {
         this.enhanceMaterials(g, false, true);
+        // Apply crisp real analog 0-12 bar dial decals directly on 3D machine gauges!
+        if (gaugeDialTex) {
+          for (const gx of [-0.26, 0.26]) {
+            const decal = new THREE.Mesh(
+              new THREE.CircleGeometry(0.0365, 32),
+              new THREE.MeshStandardMaterial({
+                map: gaugeDialTex,
+                transparent: true,
+                roughness: 0.38,
+                metalness: 0.05,
+                envMapIntensity: 0.5,
+              }),
+            );
+            decal.position.set(gx, 0.415, 0.2048);
+            g.add(decal);
+          }
+        }
         this.espressoGroup.add(g);
         this.espressoGroup.position.set(0.0, 0.0, -0.22);
         const s = this.makeContactShadow(0.84, 0.68, 0.72);
@@ -945,6 +939,26 @@ export class CafeScene {
           }
         });
       }],
+      ['hero_tools.glb', (g) => {
+        this.enhanceMaterials(g);
+        const mp = g.getObjectByName('Tool_MilkPitcher');
+        if (mp) this.pourPitcherGroup.add(mp);
+        const ad = g.getObjectByName('Tool_ArabicDallah');
+        if (ad) this.brassDallahGroup.add(ad);
+        const bc = g.getObjectByName('Tool_BambooChasen');
+        if (bc) this.bambooWhiskGroup.add(bc);
+        const bt = g.getObjectByName('Tool_BrassTamper');
+        if (bt) this.tamperGroup.add(bt);
+        const ss = g.getObjectByName('Tool_SpiceShaker');
+        if (ss) this.spiceShakerGroup.add(ss);
+        const wc = g.getObjectByName('Tool_WallClock');
+        if (wc) {
+          this.wallClockGroup.add(wc);
+          this.wallClockGroup.position.set(0.92, 0.88, -1.14);
+          this.clockHourPivot = wc.getObjectByName('ClockHourPivot') ?? null;
+          this.clockMinutePivot = wc.getObjectByName('ClockMinutePivot') ?? null;
+        }
+      }],
     ];
 
     let done = 0;
@@ -988,7 +1002,7 @@ export class CafeScene {
       ['JapanesePlaster',   '#D8C8B2', 0.00, 0.82, 0.55, 'ceramic'],
       ['PastryCroissant',   '#BE7128', 0.00, 0.44, 0.78, 'solid'],
       ['PastryPistachio',   '#7FA242', 0.00, 0.56, 0.72, 'solid'],
-      ['DialEnamel',        '#F5ECD8', 0.00, 0.16, 1.00, 'solid'],
+      ['DialEnamel',        '#EFE4CE', 0.00, 0.42, 0.45, 'solid'],
       ['BotanicalLeaf',     '#2D6935', 0.00, 0.46, 0.72, 'solid'],
     ];
 
@@ -1025,7 +1039,6 @@ export class CafeScene {
         }
         for (const [prefix, hex, metal, rough, envInt, kind] of PBR_PRESETS) {
           if (mName.startsWith(prefix)) {
-            // Preserve Cycles-baked AO in aoMap channel 0 while applying crisp 512px PBR Albedo + Normal + Roughness!
             if (m.map) {
               m.aoMap = m.map;
               m.aoMap.channel = 0;
@@ -1088,6 +1101,7 @@ export class CafeScene {
     this.isDarkMode = theme === 'dark';
     this.liquidMat.uniforms.uIsDark.value = this.isDarkMode ? 1.0 : 0.0;
     this.rainWindowMat.uniforms.uDarkMix.value = this.isDarkMode ? 1.0 : 0.0;
+    this.dustMotesPoints.visible = !this.isDarkMode;
 
     if (this.isDarkMode) {
       this.scene.background = new THREE.Color('#130E0B');
@@ -1102,30 +1116,35 @@ export class CafeScene {
       this.fillLight.intensity = 0.35;
       this.rimLight.intensity = 0.45;
       this.sunbeamMesh.visible = false;
-      for (const pl of this.pendantLights) pl.intensity = 2.8;
-      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 5.0;
-      this.renderer.toneMappingExposure = 1.02;
+      this.bloomPass.strength = 0.22;
+      this.bloomPass.threshold = 1.18;
+      this.bloomPass.radius = 0.34;
+      for (const pl of this.pendantLights) pl.intensity = 2.65;
+      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 4.6;
+      this.renderer.toneMappingExposure = 1.00;
     } else {
       this.scene.background = new THREE.Color('#D5C2A8');
       this.scene.fog = new THREE.Fog('#D5C2A8', 4.4, 9.5);
       this.scene.environment = this.envLightTex;
       this.hemiLight.color.set('#F7E8D2');
       this.hemiLight.groundColor.set('#5C4028');
-      this.hemiLight.intensity = 0.54;
+      this.hemiLight.intensity = 0.48;
       this.sunLight.color.set('#FFE0AE');
-      this.sunLight.intensity = 2.75;
+      this.sunLight.intensity = 2.15;
       this.fillLight.color.set('#BCD4EC');
-      this.fillLight.intensity = 0.38;
-      this.rimLight.intensity = 0.72;
+      this.fillLight.intensity = 0.35;
+      this.rimLight.intensity = 0.58;
       this.sunbeamMesh.visible = true;
-      for (const pl of this.pendantLights) pl.intensity = 0.22;
-      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 1.4;
-      this.renderer.toneMappingExposure = 0.94;
+      this.bloomPass.strength = 0.09;
+      this.bloomPass.threshold = 1.55;
+      this.bloomPass.radius = 0.26;
+      for (const pl of this.pendantLights) pl.intensity = 0.16;
+      for (const bm of this.pendantBulbMats) bm.emissiveIntensity = 1.1;
+      this.renderer.toneMappingExposure = 0.90;
     }
   }
 
   public applyVenueStyle(venue: VenueDef): void {
-    // Keep rich warm tint multiplying over wood plank & plaster textures (never washed white!)
     const cTint = new THREE.Color(venue.counterTint);
     const wTint = new THREE.Color(venue.wallTint).multiplyScalar(0.92);
     for (const m of this.counterSlabMats) m.color.copy(cTint);
@@ -1158,6 +1177,52 @@ export class CafeScene {
     this.aromaSurgeActive = active;
   }
 
+  public setBullseyeZoom(active: boolean): void {
+    this.bullseyeZoomActive = active;
+  }
+
+  public triggerMicroHitStop(durationSec = 0.075): void {
+    this.hitStopTimer = Math.max(this.hitStopTimer, durationSec);
+    this.cameraKickY = -0.010;
+  }
+
+  public setPourWiggle(normX: number, richness: number): void {
+    this.pourWiggleX = THREE.MathUtils.clamp(normX, -1, 1);
+    this.pourWiggleRichness = THREE.MathUtils.clamp(richness, 0, 1);
+  }
+
+  public isCurrentVesselGlass(): boolean {
+    if (!this.currentDrink) return false;
+    return Boolean(this.vesselMeta[this.currentDrink.vesselId]?.isGlass);
+  }
+
+  public setShowcaseMode(enabled: boolean, previewDrink?: DrinkRecipe): void {
+    if (enabled && previewDrink) {
+      this.loadDrinkOrder(previewDrink);
+      this.setStage('garnish');
+      this.fillLevel = 0.94;
+      this.swirlProgress = 1.0;
+      this.latteArtProgress = 1.0;
+      this.pourWiggleRichness = 0.85;
+      this.garnishAmount = 0.85;
+      if (previewDrink.isIced) {
+        this.dropAllRemainingIceCubes();
+      }
+    }
+    this.showcaseMode = enabled;
+    if (enabled) {
+      this.showcaseAngle = 0.28;
+      this.trayGroup.position.set(0.0, 0.0, 0.26);
+      this.pourPitcherGroup.visible = false;
+      this.bambooWhiskGroup.visible = false;
+      this.brassDallahGroup.visible = false;
+      this.pourKettleGroup.visible = false;
+      this.heroPortafilterGroup.visible = false;
+    } else {
+      this.setStage(this.currentStage);
+    }
+  }
+
   public loadDrinkOrder(drink: DrinkRecipe): void {
     this.currentDrink = drink;
     this.fillLevel = 0.001;
@@ -1166,6 +1231,11 @@ export class CafeScene {
     this.garnishAmount = 0;
     this.grindProgress = 0;
     this.extractPressure = 0;
+    this.steamTempNorm = 0;
+    this.pourWiggleX = 0;
+    this.pourWiggleRichness = 0;
+    this.bullseyeZoomActive = false;
+    this.showcaseMode = false;
     this.traySliding = false;
     this.traySlideT = 0;
     this.tampSequenceT = -1;
@@ -1194,9 +1264,7 @@ export class CafeScene {
 
     for (let i = this.activeVesselWrapper.children.length - 1; i >= 0; i--) {
       const ch = this.activeVesselWrapper.children[i];
-      if (ch.userData.isVesselClone) {
-        this.activeVesselWrapper.remove(ch);
-      }
+      if (ch.userData.isVesselClone) this.activeVesselWrapper.remove(ch);
     }
     const proto = this.vesselPrototypes.get(drink.vesselId) ?? this.vesselPrototypes.get('vessel_01');
     const meta = this.vesselMeta[drink.vesselId] ?? {
@@ -1243,8 +1311,8 @@ export class CafeScene {
     this.liquidMat.uniforms.uFill.value = 0.001;
     this.liquidMat.uniforms.uSwirl.value = 0;
     this.liquidMat.uniforms.uLatteArtProgress.value = 0;
+    this.liquidMat.uniforms.uWiggleAmount.value = 0;
 
-    // Match pouring stream color & stripes accurately to beverage type!
     const primStream = drink.category === 'matcha_tea'
       ? drink.midColor
       : drink.category === 'arabic_spiced' || drink.category === 'cold_brew'
@@ -1263,7 +1331,6 @@ export class CafeScene {
       sp.position.set(0, topRimY + 0.095, 0);
       sp.visible = false;
     }
-
     for (const ic of this.iceCubes) {
       ic.active = false;
       ic.mesh.visible = false;
@@ -1298,19 +1365,18 @@ export class CafeScene {
     this.condensationGroup.visible = false;
   }
 
-  /** Triggers unmistakable 0.76s sequence: Brass Tamper Press -> Portafilter Fly & 55deg Lock-In! */
   public triggerTamperPress(): void {
     this.tampSequenceT = 0;
     this.tamperGroup.visible = true;
     this.groundsStreamMesh.visible = false;
     this.cameraKickY = -0.014;
-    // Crisp coffee dust ring burst on tamper compression
     this.spawnBurst(new THREE.Vector3(-0.50, 0.15, -0.02), 18, '#3B1B0A', 0.24);
   }
 
   public setStage(stage: BaristaStage): void {
     this.currentStage = stage;
     this.isActionHeld = false;
+    this.bullseyeZoomActive = false;
     this.espressoStreamL.visible = false;
     this.espressoStreamR.visible = false;
     this.milkPourStream.visible = false;
@@ -1322,7 +1388,6 @@ export class CafeScene {
 
     const isPortrait = this.camera.aspect < 0.75;
     if (stage === 'grind') {
-      // Focused 3/4 Hero framing showcasing Burr Grinder + Hero Portafilter + Brass Espresso Machine cleanly!
       this.heroPortafilterGroup.visible = true;
       this.heroPortafilterGroup.position.set(-0.50, 0.128, -0.02);
       this.heroPortafilterGroup.rotation.set(0, 0.28, 0);
@@ -1340,18 +1405,21 @@ export class CafeScene {
         this.camLookTarget.set(0.0, 0.14, 0.26);
         this.trayGroup.position.set(0.0, 0.0, 0.26);
       } else {
-        // Razor-sharp hero close-up of Dual-Group Brass Machine + Lever + Cup resting ON TOP of chrome drip grille!
         this.camPosTarget.set(isPortrait ? -0.10 : -0.12, 0.42, isPortrait ? 0.96 : 0.86);
         this.camLookTarget.set(-0.16, 0.25, -0.04);
-        // Rest cup & tray cleanly ON TOP of chrome drip tray grate (y = 0.098) centered right beneath dual chrome spouts!
         this.trayGroup.position.set(-0.15, 0.098, -0.04);
       }
+    } else if (stage === 'steam') {
+      // Micro-Stage: Sculpted Blender Milk Pitcher steaming under Left Chrome Steam Wand!
+      this.heroPortafilterGroup.visible = false;
+      this.camPosTarget.set(-0.24, 0.34, isPortrait ? 0.76 : 0.68);
+      this.camLookTarget.set(-0.30, 0.16, 0.02);
+      this.trayGroup.position.set(0.02, 0.0, 0.26);
     } else if (stage === 'ice') {
       this.camPosTarget.set(0.0, 0.31, isPortrait ? 0.72 : 0.66);
       this.camLookTarget.set(-0.02, 0.13, 0.26);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
     } else if (stage === 'pour') {
-      // Dramatic elevated 35° close-up showcasing BOTH transparent side marbling AND top Botanical Latte Art!
       this.camPosTarget.set(0.0, 0.34, isPortrait ? 0.68 : 0.64);
       this.camLookTarget.set(-0.02, 0.12, 0.26);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
@@ -1375,6 +1443,7 @@ export class CafeScene {
     held: boolean;
     grindProgress?: number;
     pressure?: number;
+    steamTempNorm?: number;
     fillLevel?: number;
     swirlProgress?: number;
     latteArtProgress?: number;
@@ -1387,6 +1456,7 @@ export class CafeScene {
       this.groundsMoundMesh.scale.set(1, 0.08 + this.grindProgress * 1.05, 1);
     }
     if (params.pressure !== undefined) this.extractPressure = params.pressure;
+    if (params.steamTempNorm !== undefined) this.steamTempNorm = params.steamTempNorm;
     if (params.fillLevel !== undefined) this.fillLevel = params.fillLevel;
     if (params.swirlProgress !== undefined) this.swirlProgress = params.swirlProgress;
     if (params.latteArtProgress !== undefined) this.latteArtProgress = params.latteArtProgress;
@@ -1410,7 +1480,6 @@ export class CafeScene {
     ic.vy = -0.52;
     ic.mesh.position.set(ic.x, ic.y, ic.z);
 
-    // Fire crisp expanding circular splash ring at liquid surface!
     this.splashRingT = 0;
     this.splashRingMesh.visible = true;
     const liqSurfY = ((meta?.liquidBottom ?? 0.012) + ((meta?.liquidTop ?? 0.11) - (meta?.liquidBottom ?? 0.012)) * Math.max(0.25, this.fillLevel)) * 1.38;
@@ -1499,15 +1568,23 @@ export class CafeScene {
     this.camera.aspect = w / h;
     this.updateResponsiveFov();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.bloomPass.setSize(w, h);
   };
 
   private startLoop(): void {
     const tick = () => {
       this.rafId = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, this.clock.getDelta());
+      const rawDt = Math.min(0.05, this.clock.getDelta());
+      // Subtle 75ms micro hit-stop freeze pulse on 9.0 Bar Bullseye!
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer -= rawDt;
+        this.composer.render();
+        return;
+      }
       const t = this.clock.elapsedTime;
-      this.update(dt, t);
-      this.renderer.render(this.scene, this.camera);
+      this.update(rawDt, t);
+      this.composer.render();
     };
     tick();
   }
@@ -1515,21 +1592,65 @@ export class CafeScene {
   private update(dt: number, t: number): void {
     if (!this.ready) return;
 
-    // 1. Crisp Weighted Studio Camera Choreography
-    const camLerp = 1 - Math.exp(-6.2 * dt);
-    this.camera.position.lerp(this.camPosTarget, camLerp);
-    this.camLookCurrent.lerp(this.camLookTarget, camLerp);
-    this.cameraKickY = THREE.MathUtils.lerp(this.cameraKickY, 0, 1 - Math.exp(-14 * dt));
-    this.camera.position.y += Math.sin(t * 0.85) * 0.0002 + this.cameraKickY;
-    this.camera.lookAt(this.camLookCurrent);
+    // 1. Living Atmosphere: Real-Time Analog Wall Clock, Sunlit Dust Motes & Foliage Breeze
+    if (this.clockHourPivot && this.clockMinutePivot) {
+      const now = new Date();
+      const mins = now.getMinutes() + now.getSeconds() / 60;
+      const hrs = (now.getHours() % 12) + mins / 60;
+      this.clockMinutePivot.rotation.z = -(mins / 60) * Math.PI * 2;
+      this.clockHourPivot.rotation.z = -(hrs / 12) * Math.PI * 2;
+    }
 
-    // 2. Update All Shader Clocks
+    if (this.dustMotesPoints.visible) {
+      const attr = this.dustMotesPoints.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < attr.count; i++) {
+        const bx = this.dustBasePos[i * 3];
+        const by = this.dustBasePos[i * 3 + 1];
+        const bz = this.dustBasePos[i * 3 + 2];
+        attr.setXYZ(
+          i,
+          bx + Math.sin(t * 0.45 + i * 1.3) * 0.045,
+          by + Math.cos(t * 0.32 + i * 0.9) * 0.035,
+          bz + Math.sin(t * 0.28 + i * 2.1) * 0.03,
+        );
+      }
+      attr.needsUpdate = true;
+    }
+
+    for (let i = 0; i < this.botanicalNodes.length; i++) {
+      this.botanicalNodes[i].rotation.z = Math.sin(t * 1.15 + i * 0.9) * 0.038;
+    }
+
+    // 2. Camera Choreography (360° Barista Showcase Orbit OR Stage Choreography + Bullseye Micro-Zoom)
+    const camLerp = 1 - Math.exp(-6.2 * dt);
+    if (this.showcaseMode) {
+      this.showcaseAngle += dt * 0.52;
+      const r = 0.56;
+      const desiredPos = new THREE.Vector3(
+        -0.02 + Math.sin(this.showcaseAngle) * r,
+        0.31,
+        0.26 + Math.cos(this.showcaseAngle) * r,
+      );
+      this.camera.position.lerp(desiredPos, camLerp);
+      this.camLookCurrent.lerp(new THREE.Vector3(-0.02, 0.13, 0.26), camLerp);
+      this.camera.lookAt(this.camLookCurrent);
+    } else {
+      const targetPos = this.camPosTarget.clone();
+      if (this.bullseyeZoomActive) targetPos.z -= 0.075;
+      this.camera.position.lerp(targetPos, camLerp);
+      this.camLookCurrent.lerp(this.camLookTarget, camLerp);
+      this.cameraKickY = THREE.MathUtils.lerp(this.cameraKickY, 0, 1 - Math.exp(-14 * dt));
+      this.camera.position.y += Math.sin(t * 0.85) * 0.0002 + this.cameraKickY;
+      this.camera.lookAt(this.camLookCurrent);
+    }
+
+    // 3. Shader Clocks & Fever Glow
     this.liquidMat.uniforms.uTime.value = t;
     this.espressoStreamMat.uniforms.uTime.value = t;
     this.pourStreamMat.uniforms.uTime.value = t;
     (this.groundsStreamMesh.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     this.steamMat.uniforms.uTime.value = t;
-    this.wandSteamMat.uniforms.uTime.value = t * 1.4;
+    this.wandSteamMat.uniforms.uTime.value = t * 1.45;
     this.sunbeamMat.uniforms.uTime.value = t;
     this.rainWindowMat.uniforms.uTime.value = t;
     this.surgeLight.intensity = THREE.MathUtils.lerp(
@@ -1538,32 +1659,27 @@ export class CafeScene {
       0.08,
     );
 
-    // 3. Stage 1: Active Grinding (Hopper Beans Agitate + Continuous Grounds Stream) -> Tamp -> Portafilter Lock-In!
+    // 4. Stage 1: Grind -> Tamp -> Portafilter Fly & Lock-In
     const grindingNow = this.currentStage === 'grind' && this.isActionHeld && this.tampSequenceT < 0;
     this.groundsStreamMesh.visible = grindingNow;
     if (grindingNow) {
       this.grinderGroup.position.x = -0.54 + Math.sin(t * 78) * 0.0028;
-      if (this.grinderBeansMesh) {
-        this.grinderBeansMesh.rotation.y += dt * 7.5;
-      }
+      if (this.grinderBeansMesh) this.grinderBeansMesh.rotation.y += dt * 7.5;
       this.spawnCoffeeGroundDrop();
       this.spawnCoffeeGroundDrop();
     } else {
       this.grinderGroup.position.x = THREE.MathUtils.lerp(this.grinderGroup.position.x, -0.54, 0.2);
     }
 
-    // Crisp 2-part Tamp & Lock-In Sequence (0.76s total)
     if (this.tampSequenceT >= 0) {
       this.tampSequenceT += dt * 1.35;
       if (this.tampSequenceT <= 0.45) {
-        // Part A: Gleaming brass tamper presses down firmly into portafilter basket
         const p = this.tampSequenceT / 0.45;
         const press = Math.sin(p * Math.PI);
         this.tamperGroup.visible = true;
         this.tamperGroup.position.set(-0.50, 0.26 - press * 0.115, -0.02);
         this.groundsMoundMesh.scale.y = THREE.MathUtils.lerp(this.groundsMoundMesh.scale.y, 0.30, press * 0.6);
       } else if (this.tampSequenceT <= 1.0) {
-        // Part B: Portafilter smoothly lifts, flies to Espresso Left Group Head, and twists 55deg to lock in!
         this.tamperGroup.visible = false;
         const f = (this.tampSequenceT - 0.45) / 0.55;
         const ease = f * f * (3 - 2 * f);
@@ -1580,18 +1696,16 @@ export class CafeScene {
       }
     }
 
-    // 4. Stage 2: Exact Brass Lever Pull + Live 3D Gauge Needle + Twin Animated Tiger-Striped Espresso Streams!
+    // 5. Stage 2 (Extract/Whisk/Bloom) & Stage 2.5 (Steam Wand Microfoam Frothing)
     const isEspressoExtract = this.currentStage === 'extract' && this.activePourTool === 'pitcher';
     const isMatchaWhisk = this.currentStage === 'extract' && this.activePourTool === 'chasen';
     const isBloomExtract = this.currentStage === 'extract' && (this.activePourTool === 'dallah' || this.activePourTool === 'kettle');
+    const isSteamStage = this.currentStage === 'steam';
 
     const targetLever = isEspressoExtract && this.isActionHeld ? 0.96 : 0.0;
     this.leverAngle = THREE.MathUtils.lerp(this.leverAngle, targetLever, 1 - Math.exp(-10 * dt));
-    if (this.leverPivot) {
-      this.leverPivot.rotation.x = this.leverAngle;
-    }
+    if (this.leverPivot) this.leverPivot.rotation.x = this.leverAngle;
     if (this.gaugeNeedleLeft) {
-      // Live 3D gauge needle synced directly to bar pressure!
       this.gaugeNeedleLeft.rotation.z = THREE.MathUtils.lerp(
         this.gaugeNeedleLeft.rotation.z,
         2.0 - (this.extractPressure / 12) * 4.0,
@@ -1603,26 +1717,27 @@ export class CafeScene {
     this.espressoStreamL.visible = extractingStreams;
     this.espressoStreamR.visible = extractingStreams;
     if (extractingStreams) {
-      // Twin glossy tiger-striped espresso streams flow accurately from twin spouts (y=0.275) into cup on drip grate (y=0.11)!
       this.espressoStreamL.position.set(-0.188, 0.11, -0.028);
       this.espressoStreamR.position.set(-0.152, 0.11, -0.028);
-      this.wandSteamMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(this.wandSteamMat.uniforms.uOpacity.value, 0.48, 0.15);
-    } else {
-      this.wandSteamMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(
-        this.wandSteamMat.uniforms.uOpacity.value,
-        (this.aromaSurgeActive ? 0.26 : 0.08) + 0.04 * Math.sin(t * 1.4),
-        0.08,
-      );
     }
 
-    // Ceremonial Bamboo Chasen rapid figure-8 W-whisking!
+    // Steam Wand volumetric plume intensifies dramatically during Steam Wand Microfoam stage!
+    const steamingNow = isSteamStage && this.isActionHeld;
+    const targetWandSteam = steamingNow
+      ? 0.72
+      : extractingStreams
+        ? 0.45
+        : (this.aromaSurgeActive ? 0.26 : 0.08) + 0.04 * Math.sin(t * 1.4);
+    this.wandSteamMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(this.wandSteamMat.uniforms.uOpacity.value, targetWandSteam, 0.14);
+
+    // Bamboo Chasen 32-tine W-whisking
     this.bambooWhiskGroup.visible = isMatchaWhisk;
     if (isMatchaWhisk) {
       const whiskAmp = this.isActionHeld ? 0.022 : 0.002;
       const whiskFreq = this.isActionHeld ? 28.0 : 2.0;
       this.bambooWhiskGroup.position.set(
         -0.02 + Math.sin(t * whiskFreq) * whiskAmp,
-        this.isActionHeld ? 0.135 : 0.215,
+        this.isActionHeld ? 0.145 : 0.22,
         0.26 + Math.sin(t * whiskFreq * 2) * whiskAmp * 0.55,
       );
       this.bambooWhiskGroup.rotation.y += dt * (this.isActionHeld ? 18 : 1.5);
@@ -1631,33 +1746,44 @@ export class CafeScene {
       }
     }
 
-    // Stage 3 & Spiral Bloom Pouring Tools + Parabolic Curved Ribbon Stream
+    // Sculpted Blender Milk Pitcher (Steam Wand Frothing OR Interactive Wiggle Pour!)
     const activePouring = (this.currentStage === 'pour' || isBloomExtract) && this.isActionHeld;
-    this.pourPitcherGroup.visible = this.currentStage === 'pour' && (this.activePourTool === 'pitcher' || this.activePourTool === 'chasen');
+    this.pourPitcherGroup.visible = isSteamStage || (this.currentStage === 'pour' && (this.activePourTool === 'pitcher' || this.activePourTool === 'chasen'));
+    this.pitcherMilkSwirlMesh.visible = isSteamStage;
     this.brassDallahGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'dallah';
     this.pourKettleGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'kettle';
     this.milkPourStream.visible = activePouring;
 
     const spiralX = activePouring && this.activePourTool === 'kettle' ? Math.cos(t * 5.2) * 0.018 : 0;
     const spiralZ = activePouring && this.activePourTool === 'kettle' ? Math.sin(t * 5.2) * 0.018 : 0;
+    const wiggleOffset = activePouring && this.activePourTool === 'pitcher' ? this.pourWiggleX * 0.024 : 0;
 
-    if (this.pourPitcherGroup.visible) {
-      this.pourPitcherGroup.position.set(0.082, 0.245, 0.26);
-      this.pourPitcherGroup.rotation.z = THREE.MathUtils.lerp(this.pourPitcherGroup.rotation.z, activePouring ? 0.72 : 0.14, 1 - Math.exp(-11 * dt));
+    if (isSteamStage) {
+      // Positioned cleanly beneath left chrome steam wand tip (-0.295, 0.135, 0.02)
+      const vortexJiggle = steamingNow ? Math.sin(t * 36) * 0.0022 : 0;
+      this.pourPitcherGroup.position.set(-0.295 + vortexJiggle, 0.102, 0.025);
+      this.pourPitcherGroup.rotation.z = THREE.MathUtils.lerp(this.pourPitcherGroup.rotation.z, steamingNow ? -0.18 : -0.06, 0.14);
+      this.pitcherMilkSwirlMesh.position.y = 0.022 + this.steamTempNorm * 0.022;
+      if (steamingNow && Math.random() < 0.3) {
+        this.spawnBurst(new THREE.Vector3(-0.295, 0.155, 0.025), 1, '#FFFDF6', 0.16);
+      }
+    } else if (this.pourPitcherGroup.visible) {
+      this.pourPitcherGroup.position.set(0.082 + wiggleOffset, 0.248, 0.26);
+      this.pourPitcherGroup.rotation.z = THREE.MathUtils.lerp(this.pourPitcherGroup.rotation.z, activePouring ? 0.70 : 0.14, 1 - Math.exp(-11 * dt));
     }
     if (this.brassDallahGroup.visible) {
-      this.brassDallahGroup.position.set(0.105, 0.255, 0.26);
-      this.brassDallahGroup.rotation.z = THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.56 : 0.10, 1 - Math.exp(-11 * dt));
+      this.brassDallahGroup.position.set(0.112, 0.258, 0.26);
+      this.brassDallahGroup.rotation.z = THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.54 : 0.10, 1 - Math.exp(-11 * dt));
     }
     if (this.pourKettleGroup.visible) {
       this.pourKettleGroup.position.set(0.105 + spiralX, 0.255, 0.26 + spiralZ);
       this.pourKettleGroup.rotation.z = THREE.MathUtils.lerp(this.pourKettleGroup.rotation.z, activePouring ? 0.48 : 0.08, 1 - Math.exp(-11 * dt));
     }
     if (activePouring) {
-      this.milkPourStream.position.set(-0.02 + spiralX, 0.055, 0.26 + spiralZ);
+      this.milkPourStream.position.set(-0.02 + spiralX + wiggleOffset, 0.055, 0.26 + spiralZ);
     }
 
-    // 5. Stage 4 Animated Brushed-Brass Spice Shaker (clearly framed inside portrait view right over cup!)
+    // 6. Stage 4 Animated Blender Spice Shaker
     if (this.shakerAnimT >= 0) {
       this.shakerAnimT += dt * 2.1;
       const shake = Math.sin(this.shakerAnimT * Math.PI * 4) * 0.020;
@@ -1670,7 +1796,7 @@ export class CafeScene {
       }
     }
 
-    // 6. Expanding Splash Ring Animation on Ice Impact
+    // 7. Expanding Splash Ring Animation on Ice Impact
     if (this.splashRingT >= 0) {
       this.splashRingT += dt * 3.4;
       const s = 0.7 + this.splashRingT * 1.45;
@@ -1682,11 +1808,13 @@ export class CafeScene {
       }
     }
 
-    // 7. Update Liquid Shader, Botanical Latte Art & Soft Glass Caustics
+    // 8. Update Liquid Shader, Interactive Rosetta Wiggle & Soft Glass Caustics
     this.liquidMesh.visible = this.fillLevel > 0.01;
     this.liquidMat.uniforms.uFill.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uFill.value, Math.max(0.001, this.fillLevel), 1 - Math.exp(-12 * dt));
     this.liquidMat.uniforms.uSwirl.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uSwirl.value, this.swirlProgress, 1 - Math.exp(-8 * dt));
     this.liquidMat.uniforms.uLatteArtProgress.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uLatteArtProgress.value, this.latteArtProgress, 1 - Math.exp(-7 * dt));
+    this.liquidMat.uniforms.uWiggleAmount.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uWiggleAmount.value, this.pourWiggleRichness, 0.12);
+    this.liquidMat.uniforms.uWigglePhase.value += dt * (1.2 + Math.abs(this.pourWiggleX) * 6.0);
     this.liquidMat.uniforms.uPouring.value = (extractingStreams || activePouring || (isMatchaWhisk && this.isActionHeld)) ? 1.0 : 0.0;
     this.liquidMat.uniforms.uGarnishAmount.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uGarnishAmount.value, this.garnishAmount, 1 - Math.exp(-10 * dt));
 
@@ -1704,7 +1832,7 @@ export class CafeScene {
     );
     for (const sp of this.steamPlanes) sp.visible = this.steamMat.uniforms.uOpacity.value > 0.02;
 
-    // 8. Translucent 3D Ice Cube Buoyancy Physics
+    // 9. Translucent 3D Ice Cube Buoyancy Physics
     const S = 1.38;
     const liqBottom = (meta?.liquidBottom ?? 0.012) * S;
     const liqTop = (meta?.liquidTop ?? 0.11) * S;
@@ -1720,7 +1848,7 @@ export class CafeScene {
       ic.mesh.rotation.y += ic.rotSpeed.y * dt * 0.35;
     }
 
-    // 9. Hinoki Serving Tray Swipe Slide + Inertial Liquid Slosh
+    // 10. Hinoki Serving Tray Slide + Liquid Slosh
     if (this.traySliding) {
       this.traySlideT = Math.min(1, this.traySlideT + dt * this.traySlideSpeed);
       const ease = 1 - Math.pow(1 - this.traySlideT, 3);
@@ -1730,7 +1858,7 @@ export class CafeScene {
       this.liquidMat.uniforms.uSloshX.value = THREE.MathUtils.lerp(this.liquidMat.uniforms.uSloshX.value, 0, 0.15);
     }
 
-    // 10. Cold-Brew Tower rhythmic slow amber drip
+    // 11. Cold-Brew Tower rhythmic slow amber drip
     this.coldBrewDropTimer += dt;
     if (this.coldBrewDropTimer > 2.4) {
       this.coldBrewDropTimer = 0;
@@ -1763,6 +1891,7 @@ export class CafeScene {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    this.composer.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();
   }

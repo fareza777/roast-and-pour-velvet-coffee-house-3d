@@ -4,10 +4,20 @@ import { CafeScene, type BaristaStage } from '../engine/CafeScene';
 import { HapticsService } from '../services/HapticsService';
 import { SaveManager, type DailyContract } from '../state/SaveManager';
 
+export type CustomOrderNote = 'light_ice' | 'extra_ice' | 'bullseye_9bar' | 'double_garnish' | null;
+
+export const CUSTOM_NOTE_LABELS: Record<Exclude<CustomOrderNote, null>, { short: string; detail: string }> = {
+  light_ice: { short: 'LIGHT ICE (1)', detail: 'Drop exactly 1 crystal ice cube (+25% Note Bonus)' },
+  extra_ice: { short: 'EXTRA ICE (4)', detail: 'Drop 4 crystal ice cubes (+25% Note Bonus)' },
+  bullseye_9bar: { short: '9.0 BAR EXACT', detail: 'Release lever right at 8.8–9.2 bar (+25% Note Bonus)' },
+  double_garnish: { short: '2x GARNISH', detail: 'Tap once to pre-dust, then swipe/tap to serve (+25%)' },
+};
+
 export interface OrderTicketItem {
   uid: number;
   drink: DrinkRecipe;
   isVipGold: boolean;
+  customNote: CustomOrderNote;
   expiresAt: number; // 0 if standard order, timestamp ms if timed VIP Gold Order
   totalDurationMs: number;
 }
@@ -20,6 +30,11 @@ export interface CupServedEvent {
   comboMult: number;
   silkyGlide: boolean;
   wasVipGold: boolean;
+  bullseyeHit: boolean;
+  silkySteam: boolean;
+  artisanRosetta: boolean;
+  noteFulfilled: boolean;
+  roastLabActive: boolean;
   leveledUp: boolean;
   shiftCompleted: boolean;
   completedContract: DailyContract | null;
@@ -27,8 +42,22 @@ export interface CupServedEvent {
 
 export interface ControllerCallbacks {
   onQueueChanged: (queue: OrderTicketItem[], activeIndex: number, shiftCup: number) => void;
-  onStageChanged: (stage: BaristaStage, drink: DrinkRecipe, iceDroppedCount: number) => void;
-  onProgressTick: (stage: BaristaStage, normValue: number, pressureBar: number, sweetMin: number, sweetMax: number) => void;
+  onStageChanged: (
+    stage: BaristaStage,
+    drink: DrinkRecipe,
+    iceDroppedCount: number,
+    iceTargetCount: number,
+    customNote: CustomOrderNote,
+    garnishTaps: number,
+  ) => void;
+  onProgressTick: (
+    stage: BaristaStage,
+    normValue: number,
+    pressureBar: number,
+    sweetMin: number,
+    sweetMax: number,
+    steamTempC: number,
+  ) => void;
   onCallout: (badge: 'velvet_crema' | 'perfect_pour' | 'golden_flow' | 'vip_rush') => void;
   onComboChanged: (streak: number, mult: number, aromaSurgeRemainSec: number) => void;
   onCupServed: (ev: CupServedEvent) => void;
@@ -36,14 +65,15 @@ export interface ControllerCallbacks {
 }
 
 /**
- * Tactile 1-Finger Barista Gameplay Controller (v1.1.0)
- * - 3-Ticket Hanging Brass Order Rail + Timed 2x VIP Gold Orders
+ * Tactile 1-Finger Barista Gameplay Controller (v1.3.0 Flagship)
+ * - 3-Ticket Hanging Brass Order Rail + Timed 2x VIP Gold Orders + Custom Barista Order Notes (+25%)
  * - Category-Aware Craft Mechanics:
- *     * Espresso/Signature -> Hold Grind (+ Tamper Click!) -> 9-Bar Brass Lever -> Botanical Latte Art Pour
- *     * Ceremonial Matcha  -> Hold Sift -> Bamboo Chasen Jade Microfoam Whisk -> Layered Pour
- *     * Arabic Qahwa / V60 -> Hold Prep -> Dallah / Gooseneck Spiral Bloom -> Layered Pour
- *     * Iced Beverages     -> Interactive Tap-to-Drop Crystal Ice (3 cubes with physical splash!)
- * - Tactile Swipe-to-Serve on Wooden Tray (+15% Silky Glide Bonus!) + 1-Tap accessibility
+ *     * Espresso/Signature -> Hold Grind (+ Tamper Click & Bayonet Lock) -> 9-Bar Brass Lever (+9.0 Bar Bullseye Zoom & Hit-Stop!)
+ *                          -> Stage 2.5 Steam Wand Microfoam (60–65°C) for hot milk lattes -> Interactive Wiggle Botanical Latte Art Pour
+ *     * Ceremonial Matcha  -> Hold Sift -> Bamboo Chasen 32-Tine Jade Microfoam Whisk -> Layered Pour
+ *     * Arabic Qahwa / V60 -> Hold Prep -> Hammered Dallah / Gooseneck Spiral Bloom -> Layered Pour
+ *     * Iced Beverages     -> Interactive Tap-to-Drop Crystal Ice (1/3/4 cubes per order note!)
+ * - Tactile Swipe-to-Serve on Wooden Tray (+15% Silky Glide) + Double-Garnish Support + Roast Lab Multipliers
  * - Golden Crema Flow 5x Aroma Surge (20s Fever Mode)
  */
 export class BaristaController {
@@ -65,11 +95,21 @@ export class BaristaController {
   private grindProgress = 0;
   private pressureBar = 0; // 0..12 bar (or whisk/bloom meter mapped onto 0..12 scale)
   private pressureDir = 1;
+  private steamTempC = 20; // 20..82 °C
   private iceDroppedCount = 0;
   private iceAutoHoldTimer = 0;
   private pourProgress = 0;
+  private garnishTaps = 0;
+
+  // Craft quality & v1.3.0 mastery flags
   private extractScore = 0;
+  private steamScore = 1.0;
   private pourScore = 0;
+  private hitBullseye = false;
+  private hitSilkySteam = false;
+  private lastWiggleX = 0;
+  private wiggleCraft = 0; // 0..1 accumulated horizontal pitcher wiggle during pour
+  private hitArtisanRosetta = false;
 
   // Flow Streak & 5x Aroma Surge Fever
   private flowStreak = 0;
@@ -121,6 +161,48 @@ export class BaristaController {
     return this.stage;
   }
 
+  /** Re-synchronizes 3D scene visuals with the current active order after exiting a Menu 52 360° Preview. */
+  public resyncScene(): void {
+    const drink = this.getActiveDrink();
+    this.scene.loadDrinkOrder(drink);
+    this.scene.setStage(this.stage);
+    const fill =
+      this.stage === 'grind' ? 0.001
+        : this.stage === 'extract' ? Math.max(0.14, Math.min(0.46, (this.pressureBar / 10.5) * 0.44))
+        : this.stage === 'steam' || this.stage === 'ice' ? 0.42
+        : this.stage === 'pour' ? Math.min(0.98, 0.42 + this.pourProgress * 0.56)
+        : 0.96;
+    this.scene.updateBaristaAction({
+      held: false,
+      grindProgress: this.grindProgress,
+      pressure: this.pressureBar,
+      steamTempNorm: (this.steamTempC - 20) / 62,
+      fillLevel: fill,
+      swirlProgress: this.stage === 'garnish' ? 1.0 : Math.min(1, this.pourProgress),
+      latteArtProgress: this.stage === 'garnish' ? 1.0 : Math.min(1, this.pourProgress),
+      garnishAmount: this.garnishTaps > 0 ? 0.55 : 0,
+      goldenFlow: this.getFlowMultiplier() >= 2,
+    });
+    if (drink.isIced) {
+      for (let i = 0; i < this.iceDroppedCount; i++) {
+        this.scene.dropSingleIceCube(i);
+      }
+    }
+  }
+
+  public getIceTargetCount(): number {
+    const note = this.getActiveOrder().customNote;
+    if (note === 'light_ice') return 1;
+    if (note === 'extra_ice') return 4;
+    return 3;
+  }
+
+  public requiresMilkSteaming(drink: DrinkRecipe): boolean {
+    // Hot steamed-milk espresso & signature lattes (Cortado, Flat White, Oat Latte, Macchiato, etc.)
+    // Black pure espressos (index 0, 1, 2: Single Espresso, Double Ristretto, Velvet Americano) skip milk steaming.
+    return !drink.isIced && (drink.category === 'espresso' || drink.category === 'signature') && drink.index >= 3;
+  }
+
   public isAromaSurgeActive(): boolean {
     return this.aromaSurgeEndsAt > Date.now();
   }
@@ -145,6 +227,26 @@ export class BaristaController {
     return [center - halfWidth, center + halfWidth];
   }
 
+  public getSteamSweetSpotC(): [number, number] {
+    const milkLv = this.save.data.equipmentLevels['milk_matcha_station'] ?? 0;
+    const bonus = Math.min(3.0, milkLv * 0.35) + (this.isAromaSurgeActive() ? 1.5 : 0);
+    return [60 - bonus, 65 + bonus];
+  }
+
+  private pickCustomOrderNote(drink: DrinkRecipe): CustomOrderNote {
+    // Keep the very first 2 cups gentle & pure; introduce Custom Barista Order Notes starting ticket 3+
+    if (this.save.data.stats.cupsServed < 1 && this.ticketsSpawned <= 2) return null;
+    if (Math.random() > 0.62) return null;
+
+    if (drink.isIced) {
+      return Math.random() < 0.5 ? 'light_ice' : 'extra_ice';
+    }
+    if (drink.category === 'espresso' || drink.category === 'signature') {
+      return Math.random() < 0.58 ? 'bullseye_9bar' : 'double_garnish';
+    }
+    return 'double_garnish';
+  }
+
   private createOrderTicket(forceDrink?: DrinkRecipe, forceVip = false): OrderTicketItem {
     const unlocked = this.save.getUnlockedDrinks();
     const existingIds = new Set(this.orderQueue.map((o) => o.drink.id));
@@ -157,11 +259,12 @@ export class BaristaController {
     this.ticketsSpawned += 1;
     const alreadyHasVip = this.orderQueue.some((o) => o.isVipGold);
     const isVipGold = forceVip || (!alreadyHasVip && this.ticketsSpawned >= 3 && this.ticketsSpawned % 3 === 0);
-    const dur = 38_000;
+    const dur = 42_000;
     return {
       uid: this.nextTicketUid++,
       drink,
       isVipGold,
+      customNote: this.pickCustomOrderNote(drink),
       expiresAt: isVipGold ? Date.now() + dur : 0,
       totalDurationMs: isVipGold ? dur : 0,
     };
@@ -194,25 +297,46 @@ export class BaristaController {
 
   private loadActiveOrder(index: number): void {
     this.activeOrderIndex = Math.max(0, Math.min(this.orderQueue.length - 1, index));
-    const drink = this.getActiveDrink();
+    const order = this.getActiveOrder();
+    const drink = order.drink;
     this.stage = 'grind';
     this.held = false;
     this.tamperDelayActive = false;
     this.grindProgress = 0;
     this.pressureBar = 0;
     this.pressureDir = 1;
+    this.steamTempC = 20;
     this.iceDroppedCount = 0;
     this.iceAutoHoldTimer = 0;
     this.pourProgress = 0;
+    this.garnishTaps = 0;
     this.extractScore = 0;
+    this.steamScore = 1.0;
     this.pourScore = 0;
+    this.hitBullseye = false;
+    this.hitSilkySteam = false;
+    this.lastWiggleX = 0;
+    this.wiggleCraft = 0;
+    this.hitArtisanRosetta = false;
 
     this.scene.loadDrinkOrder(drink);
     this.scene.setStage('grind');
-    this.audio.playCeramicClink(0.8);
+    this.audio.playVesselSettle(this.scene.isCurrentVesselGlass(), 0.9);
     this.cb.onQueueChanged(this.orderQueue, this.activeOrderIndex, this.shiftCupIndex + 1);
-    this.cb.onStageChanged('grind', drink, 0);
+    this.emitStageChanged();
     this.emitProgress();
+  }
+
+  /** Interactive horizontal pitcher wiggle (-1..+1) during Stage 3 Pour blooms multi-leaf Botanical Rosetta art! */
+  public setPourWiggle(normX: number): void {
+    if (this.stage !== 'pour' || !this.held) return;
+    const clamped = Math.max(-1, Math.min(1, normX));
+    const delta = Math.abs(clamped - this.lastWiggleX);
+    this.lastWiggleX = clamped;
+    if (delta > 0.015) {
+      this.wiggleCraft = Math.min(1, this.wiggleCraft + delta * 0.42);
+    }
+    this.scene.setPourWiggle(clamped, this.wiggleCraft);
   }
 
   public setHold(isDown: boolean): void {
@@ -228,6 +352,18 @@ export class BaristaController {
         return;
       }
       if (this.stage === 'garnish') {
+        const note = this.getActiveOrder().customNote;
+        if (note === 'double_garnish' && this.garnishTaps === 0) {
+          this.garnishTaps = 1;
+          this.held = false;
+          this.scene.updateBaristaAction({ held: false, garnishAmount: 0.55 });
+          this.scene.triggerGarnishSparkle();
+          this.audio.playGarnishShake();
+          HapticsService.medium();
+          this.emitStageChanged();
+          this.cb.onStatusToast('1st Spice Layer dusted! Swipe right or tap again for 2x Garnish (+25%)');
+          return;
+        }
         // 1-tap accessibility fallback (swipe-to-serve gives +15% Silky Glide Bonus!)
         this.completeGarnishAndSlide(false, 1.0);
         return;
@@ -236,10 +372,14 @@ export class BaristaController {
       this.held = false;
       this.audio.setGrindActive(false);
       this.audio.setExtractActive(false);
+      this.audio.setSteamFrothingActive(false);
       this.audio.setPourActive(false);
+      this.scene.setBullseyeZoom(false);
 
       if (this.stage === 'extract' && this.pressureBar > 2.0) {
         this.finishExtraction();
+      } else if (this.stage === 'steam' && this.steamTempC > 30) {
+        this.finishSteaming();
       } else if (this.stage === 'pour' && this.pourProgress > 0.40) {
         this.finishPouring();
       }
@@ -250,7 +390,6 @@ export class BaristaController {
   public triggerSwipeServe(velocityPxPerSec: number): boolean {
     if (this.paused || this.stage !== 'garnish') return false;
     this.audio.unlock();
-    // Sweet velvety glide speed (220 .. 1800 px/s) earns +15% Silky Glide Bonus!
     const silky = velocityPxPerSec >= 220;
     const speedNorm = Math.max(0.85, Math.min(1.65, velocityPxPerSec / 650));
     this.completeGarnishAndSlide(silky, speedNorm);
@@ -259,32 +398,31 @@ export class BaristaController {
 
   private dropOneIceCubeStep(): void {
     if (this.stage !== 'ice') return;
+    const target = this.getIceTargetCount();
     this.scene.dropSingleIceCube(this.iceDroppedCount);
     this.audio.playIceClink();
     HapticsService.light();
     this.iceDroppedCount += 1;
     this.iceAutoHoldTimer = 0;
-    this.cb.onStageChanged('ice', this.getActiveDrink(), this.iceDroppedCount);
+    this.emitStageChanged();
     this.emitProgress();
 
-    if (this.iceDroppedCount >= 3) {
-      this.scene.dropAllRemainingIceCubes();
+    if (this.iceDroppedCount >= target) {
       this.held = false;
       HapticsService.medium();
       window.setTimeout(() => {
         if (this.stage === 'ice') {
           this.advanceToPour();
         }
-      }, 220);
+      }, 240);
     }
   }
 
   private tick(dt: number): void {
-    // Sync Aroma Surge 5x Fever state
     const surgeNow = this.isAromaSurgeActive();
     this.scene.setAromaSurge(surgeNow);
 
-    // Check timed VIP Gold Orders expiration on inactive rail tickets
+    // Check timed VIP Gold Orders expiration on rail tickets
     const now = Date.now();
     let queueDirty = false;
     for (let i = 0; i < this.orderQueue.length; i++) {
@@ -294,7 +432,6 @@ export class BaristaController {
           this.orderQueue[i] = this.createOrderTicket(undefined, false);
           queueDirty = true;
         } else {
-          // Demote expired active VIP gently into standard order without resetting brew
           item.isVipGold = false;
           item.expiresAt = 0;
           queueDirty = true;
@@ -329,12 +466,11 @@ export class BaristaController {
           this.held = false;
           this.tamperDelayActive = true;
           this.audio.setGrindActive(false);
-          // Physical Brushed-Brass Tamper press + Portafilter Fly & Lock-In choreography!
           this.scene.triggerTamperPress();
           this.audio.playTamperClick();
           HapticsService.medium();
           window.setTimeout(() => {
-            this.audio.playCeramicClink(0.95); // Metallic bayonet lock-in click!
+            this.audio.playBayonetLock();
           }, 560);
           window.setTimeout(() => {
             this.tamperDelayActive = false;
@@ -350,7 +486,7 @@ export class BaristaController {
       this.emitProgress();
     } else if (this.stage === 'extract') {
       if (this.held) {
-        const barSpeed = (drink.category === 'matcha_tea' ? 5.8 : 5.3) * surgeSpeedMult;
+        const barSpeed = (drink.category === 'matcha_tea' ? 5.8 : 5.2) * surgeSpeedMult;
         this.pressureBar += dt * barSpeed * this.pressureDir;
         if (this.pressureBar >= 11.8) {
           this.pressureBar = 11.8;
@@ -360,6 +496,9 @@ export class BaristaController {
           this.pressureDir = 1;
         }
         const fillFromBase = Math.min(0.46, (this.pressureBar / 10.5) * 0.44);
+        const [sMin, sMax] = this.getSweetSpotBars();
+        const isEspresso = drink.category === 'espresso' || drink.category === 'signature';
+        this.scene.setBullseyeZoom(isEspresso && this.pressureBar >= sMin && this.pressureBar <= sMax);
 
         if (drink.category === 'matcha_tea') {
           this.audio.playBambooWhiskTick();
@@ -377,11 +516,28 @@ export class BaristaController {
           latteArtProgress: drink.category === 'matcha_tea' ? Math.min(0.65, this.pressureBar / 12) : 0.05,
         });
       } else {
+        this.scene.setBullseyeZoom(false);
         this.scene.updateBaristaAction({ held: false, pressure: this.pressureBar });
       }
       this.emitProgress();
+    } else if (this.stage === 'steam') {
+      const milkLv = this.save.data.equipmentLevels['milk_matcha_station'] ?? 0;
+      const heatRate = 30.0 * (1 + milkLv * 0.07) * surgeSpeedMult;
+      if (this.held) {
+        this.steamTempC = Math.min(82, this.steamTempC + dt * heatRate);
+        const tempNorm = Math.max(0, Math.min(1, (this.steamTempC - 20) / 62));
+        this.audio.setSteamFrothingActive(true, tempNorm);
+        this.scene.updateBaristaAction({ held: true, steamTempNorm: tempNorm });
+        if (this.steamTempC >= 82) {
+          this.held = false;
+          this.audio.setSteamFrothingActive(false);
+          this.finishSteaming();
+        }
+      } else {
+        this.scene.updateBaristaAction({ held: false, steamTempNorm: (this.steamTempC - 20) / 62 });
+      }
+      this.emitProgress();
     } else if (this.stage === 'ice') {
-      // Holding smoothly drops remaining ice cubes every 240ms so 1-finger play stays effortless!
       if (this.held) {
         this.iceAutoHoldTimer += dt;
         if (this.iceAutoHoldTimer >= 0.24) {
@@ -390,7 +546,7 @@ export class BaristaController {
       }
     } else if (this.stage === 'pour') {
       const milkLv = this.save.data.equipmentLevels['milk_matcha_station'] ?? 0;
-      const pourSpeed = 0.58 * (1 + milkLv * 0.08) * surgeSpeedMult;
+      const pourSpeed = 0.56 * (1 + milkLv * 0.08) * surgeSpeedMult;
       if (this.held) {
         this.pourProgress = Math.min(1.06, this.pourProgress + dt * pourSpeed);
         const totalFill = Math.min(0.98, 0.42 + this.pourProgress * 0.56);
@@ -399,7 +555,6 @@ export class BaristaController {
           held: true,
           fillLevel: totalFill,
           swirlProgress: Math.min(1, this.pourProgress * 1.15),
-          // Real-time Botanical Latte Art blooms smoothly across the top microfoam!
           latteArtProgress: Math.min(1, Math.max(0.12, this.pourProgress * 1.12)),
         });
         if (this.pourProgress >= 1.04) {
@@ -419,7 +574,7 @@ export class BaristaController {
     this.pressureBar = 0;
     this.pressureDir = 1;
     this.scene.setStage('extract');
-    this.cb.onStageChanged('extract', this.getActiveDrink(), this.iceDroppedCount);
+    this.emitStageChanged();
     this.emitProgress();
   }
 
@@ -427,13 +582,23 @@ export class BaristaController {
     const [sweetMin, sweetMax] = this.getSweetSpotBars();
     const inVelvetZone = this.pressureBar >= sweetMin && this.pressureBar <= sweetMax;
     const dist = Math.abs(this.pressureBar - 9.0);
+    const isEspresso = this.getActiveDrink().category === 'espresso' || this.getActiveDrink().category === 'signature';
+    this.hitBullseye = isEspresso && dist <= 0.25;
     this.extractScore = inVelvetZone ? 1.0 : Math.max(0.45, 1.0 - dist / 6.5);
 
+    this.scene.setBullseyeZoom(false);
     this.audio.setPourActive(false);
     this.audio.setExtractActive(false);
     this.audio.playSteamPuff();
 
-    if (inVelvetZone) {
+    if (this.hitBullseye) {
+      this.scene.triggerMicroHitStop(0.075);
+      this.save.data.stats.perfectExtractions += 1;
+      this.save.advanceContract('perfectExtract', 1);
+      HapticsService.success();
+      this.cb.onCallout('velvet_crema');
+      this.cb.onStatusToast('9.0 BAR BULLSEYE! +20% Crema Mastery');
+    } else if (inVelvetZone) {
       this.save.data.stats.perfectExtractions += 1;
       this.save.advanceContract('perfectExtract', 1);
       HapticsService.success();
@@ -442,80 +607,123 @@ export class BaristaController {
       HapticsService.medium();
     }
 
-    // Iced drinks get tactile Tap-to-Drop Crystal Ice step before layered pour!
-    if (this.getActiveDrink().isIced) {
+    const drink = this.getActiveDrink();
+    if (drink.isIced) {
       this.stage = 'ice';
       this.iceDroppedCount = 0;
       this.scene.setStage('ice');
       this.scene.updateBaristaAction({ held: false, fillLevel: 0.42, swirlProgress: 0.15 });
-      this.cb.onStageChanged('ice', this.getActiveDrink(), 0);
+      this.emitStageChanged();
+      this.emitProgress();
+    } else if (this.requiresMilkSteaming(drink)) {
+      this.stage = 'steam';
+      this.steamTempC = 20;
+      this.scene.setStage('steam');
+      this.scene.updateBaristaAction({ held: false, fillLevel: 0.42, steamTempNorm: 0 });
+      this.emitStageChanged();
       this.emitProgress();
     } else {
       this.advanceToPour();
     }
   }
 
+  private finishSteaming(): void {
+    const [tMin, tMax] = this.getSteamSweetSpotC();
+    const inSilkyZone = this.steamTempC >= tMin && this.steamTempC <= tMax;
+    this.hitSilkySteam = inSilkyZone;
+    this.steamScore = inSilkyZone ? 1.0 : Math.max(0.65, 1 - Math.abs(this.steamTempC - 62.5) / 40);
+
+    this.audio.setSteamFrothingActive(false);
+    this.audio.playSteamPuff();
+
+    if (inSilkyZone) {
+      HapticsService.success();
+      this.cb.onStatusToast(`Silky Microfoam ${Math.round(this.steamTempC)}°C! +15% Velvet Texture`);
+    } else {
+      HapticsService.medium();
+    }
+    this.advanceToPour();
+  }
+
   private advanceToPour(): void {
     this.stage = 'pour';
     this.pourProgress = 0;
+    this.wiggleCraft = 0;
+    this.lastWiggleX = 0;
     this.scene.setStage('pour');
+    this.scene.setPourWiggle(0, 0);
     this.scene.updateBaristaAction({
       held: false,
       fillLevel: 0.42,
       swirlProgress: 0.18,
     });
-    this.cb.onStageChanged('pour', this.getActiveDrink(), this.iceDroppedCount);
+    this.emitStageChanged();
     this.emitProgress();
   }
 
   private finishPouring(): void {
     const inPerfectPour = this.pourProgress >= 0.74 && this.pourProgress <= 0.98;
     this.pourScore = inPerfectPour ? 1.0 : Math.max(0.55, 1 - Math.abs(this.pourProgress - 0.88) * 1.4);
+    this.hitArtisanRosetta = this.wiggleCraft >= 0.40 && !this.getActiveDrink().isIced;
 
     if (inPerfectPour) {
       this.save.data.stats.perfectPours += 1;
       HapticsService.success();
       this.cb.onCallout('perfect_pour');
+      if (this.hitArtisanRosetta) {
+        this.cb.onStatusToast('Artisan Botanical Rosetta Wiggle! +10% Craft Bonus');
+      }
     } else {
       HapticsService.medium();
     }
 
     this.stage = 'garnish';
+    this.garnishTaps = 0;
     this.scene.setStage('garnish');
-    this.cb.onStageChanged('garnish', this.getActiveDrink(), this.iceDroppedCount);
+    this.emitStageChanged();
     this.emitProgress();
 
     const convLv = this.save.data.equipmentLevels['ice_conveyor'] ?? 0;
-    if (convLv >= 3) {
+    if (convLv >= 3 && this.getActiveOrder().customNote !== 'double_garnish') {
       window.setTimeout(() => {
         if (this.stage === 'garnish' && !this.paused) {
           this.completeGarnishAndSlide(true, 1.35);
         }
-      }, 550);
+      }, 650);
     }
+  }
+
+  private evaluateCustomNoteFulfilled(note: CustomOrderNote): boolean {
+    if (!note) return false;
+    if (note === 'light_ice') return this.iceDroppedCount === 1;
+    if (note === 'extra_ice') return this.iceDroppedCount >= 4;
+    if (note === 'bullseye_9bar') return this.hitBullseye;
+    if (note === 'double_garnish') return this.garnishTaps >= 1;
+    return false;
   }
 
   private completeGarnishAndSlide(silkyGlide: boolean, slideSpeedNorm: number): void {
     const activeOrder = this.getActiveOrder();
     const drink = activeOrder.drink;
     const wasVipGold = activeOrder.isVipGold;
+    const noteFulfilled = this.evaluateCustomNoteFulfilled(activeOrder.customNote);
 
     this.held = false;
     this.stage = 'sliding';
-    this.scene.updateBaristaAction({ held: false, garnishAmount: 1.0 });
+    this.scene.updateBaristaAction({ held: false, garnishAmount: noteFulfilled && activeOrder.customNote === 'double_garnish' ? 1.25 : 1.0 });
     this.scene.triggerGarnishSparkle();
     this.audio.playGarnishShake();
     HapticsService.medium();
 
-    const combined = (this.extractScore + this.pourScore) * 0.5;
+    const combined = (this.extractScore + this.pourScore + this.steamScore) / 3;
     let qualityTier: 'velvet' | 'artisan' | 'good' = 'good';
     let qualityMult = 1.0;
 
-    if (combined >= 0.92) {
+    if (combined >= 0.90) {
       qualityTier = 'velvet';
       qualityMult = 1.55;
       this.flowStreak += 1;
-    } else if (combined >= 0.75) {
+    } else if (combined >= 0.74) {
       qualityTier = 'artisan';
       qualityMult = 1.25;
       this.flowStreak += 1;
@@ -528,7 +736,6 @@ export class BaristaController {
       this.save.data.stats.maxCombo = comboMult;
     }
 
-    // Ignite 20s Golden Crema Flow 5x Aroma Surge Fever!
     if (comboMult === 5 && !this.isAromaSurgeActive()) {
       this.aromaSurgeEndsAt = Date.now() + 20_000;
       this.cb.onStatusToast('GOLDEN AROMA SURGE! +25% Speed & Wide Sweet Spot (20s)');
@@ -549,12 +756,19 @@ export class BaristaController {
     window.setTimeout(() => {
       const glideBonus = silkyGlide ? 1.15 : 1.0;
       const vipOrderMult = wasVipGold ? 2.0 : 1.0;
+      const bullseyeBonus = this.hitBullseye ? 1.20 : 1.0;
+      const steamBonus = this.hitSilkySteam ? 1.15 : 1.0;
+      const rosettaBonus = this.hitArtisanRosetta ? 1.10 : 1.0;
+      const noteBonus = noteFulfilled ? 1.25 : 1.0;
+      const roastLab = this.save.getRoastLabBonusFor(drink.category, drink.roast);
+      const totalExtraMult = glideBonus * vipOrderMult * bullseyeBonus * steamBonus * rosettaBonus * noteBonus * roastLab.profitMult;
+
       const coinsEarned = this.save.computeCupPayout(
         drink.basePrice,
         drink.roast,
         qualityMult,
         comboMult,
-        glideBonus * vipOrderMult,
+        totalExtraMult,
       );
       this.save.addCoins(coinsEarned);
       this.save.data.stats.cupsServed += 1;
@@ -562,10 +776,9 @@ export class BaristaController {
       if (silkyGlide) this.save.data.stats.silkyGlides += 1;
       if (wasVipGold) this.save.data.stats.vipOrdersServed += 1;
 
-      const xpEarned = Math.round(drink.aromaXp * vipOrderMult);
+      const xpEarned = Math.round(drink.aromaXp * vipOrderMult * roastLab.xpMult * (noteFulfilled ? 1.2 : 1.0));
       const leveledUp = this.save.addAromaXp(xpEarned);
 
-      // Advance Daily Barista Contracts
       let completedContract = this.save.advanceContract('cups', 1);
       if (drink.isIced) completedContract = this.save.advanceContract('iced', 1) ?? completedContract;
       if (drink.category === 'matcha_tea') completedContract = this.save.advanceContract('matcha', 1) ?? completedContract;
@@ -579,7 +792,7 @@ export class BaristaController {
         this.save.data.stats.shiftsCompleted += 1;
       }
 
-      this.scene.triggerCoinBurst(Math.min(16, 6 + comboMult * 2 + (wasVipGold ? 4 : 0)));
+      this.scene.triggerCoinBurst(Math.min(18, 6 + comboMult * 2 + (wasVipGold ? 4 : 0) + (this.hitBullseye ? 3 : 0)));
       this.audio.playCoinTap(3 + Math.min(2, comboMult));
       HapticsService.success();
 
@@ -591,6 +804,11 @@ export class BaristaController {
         comboMult,
         silkyGlide,
         wasVipGold,
+        bullseyeHit: this.hitBullseye,
+        silkySteam: this.hitSilkySteam,
+        artisanRosetta: this.hitArtisanRosetta,
+        noteFulfilled,
+        roastLabActive: roastLab.profitMult > 1,
         leveledUp,
         shiftCompleted,
         completedContract,
@@ -607,15 +825,35 @@ export class BaristaController {
     }, 660);
   }
 
+  private emitStageChanged(): void {
+    this.cb.onStageChanged(
+      this.stage,
+      this.getActiveDrink(),
+      this.iceDroppedCount,
+      this.getIceTargetCount(),
+      this.getActiveOrder().customNote,
+      this.garnishTaps,
+    );
+  }
+
   private emitProgress(): void {
     const [sweetMin, sweetMax] = this.getSweetSpotBars();
+    const [steamMin, steamMax] = this.getSteamSweetSpotC();
     let norm = 0;
+    let sMinNorm = sweetMin / 12;
+    let sMaxNorm = sweetMax / 12;
+
     if (this.stage === 'grind') norm = this.grindProgress;
     else if (this.stage === 'extract') norm = this.pressureBar / 12;
-    else if (this.stage === 'ice') norm = this.iceDroppedCount / 3;
+    else if (this.stage === 'steam') {
+      norm = (this.steamTempC - 20) / 62;
+      sMinNorm = (steamMin - 20) / 62;
+      sMaxNorm = (steamMax - 20) / 62;
+    } else if (this.stage === 'ice') norm = this.iceDroppedCount / Math.max(1, this.getIceTargetCount());
     else if (this.stage === 'pour') norm = Math.min(1, this.pourProgress);
     else if (this.stage === 'garnish' || this.stage === 'sliding') norm = 1;
-    this.cb.onProgressTick(this.stage, norm, this.pressureBar, sweetMin / 12, sweetMax / 12);
+
+    this.cb.onProgressTick(this.stage, norm, this.pressureBar, sMinNorm, sMaxNorm, this.steamTempC);
   }
 
   public dispose(): void {

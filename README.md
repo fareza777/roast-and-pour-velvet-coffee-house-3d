@@ -8,28 +8,31 @@
 
 - **Default Light Mode (Sunlit Japanese–Nordic Bar):** Pale hinoki cypress wood counters, handmade matte-white ceramic cups, gleaming brushed-brass dual-group espresso machine with polished copper boiler dome, borosilicate pour-over carafes, vibrant emerald ceremonial matcha swirls, and warm dappled sunlight through slatted hinoki blinds.
 - **Cozy Dark Mode (Theme Settings):** Rainy evening specialty coffee bar with warm amber pendant lights, animated raindrop glass shader, and soft evening rainfall ambient.
-- **Blender 5.3 Procedural Modeling & Cycles Bake (`blender/bake_cafe_assets.py`):**
-  - 9 compact lightmap/AO-baked `.glb` models: dual-group espresso machine, precision burr grinder, bamboo matcha whisk station, gooseneck kettle & V60 server, multi-drip cold brew tower, tiered glass pastry cloche, handcrafted hinoki serving tray, sunlit hinoki cafe counter, and **52 bespoke glass & ceramic beverage vessels** (`vessels_52.glb` + `vessels_meta.json`).
-- **Three.js Real-Time Shaders & Physics (v1.1.0):**
-  - **Procedural PBR Normal & Roughness Maps (`src/engine/ProceduralTextures.ts`):** Crisp pale hinoki cypress wood grain, anisotropic brushed brass & copper, handmade speckled Japanese stoneware glaze, and warm sunlit glass caustics on the wooden tray.
-  - **Dynamic Liquid Layering & Real-Time Botanical Latte Art GLSL Shader (`src/shaders/liquidShader.ts`):** Real-time multi-strata beverage layers, FBM/curl milk & matcha swirling ribbons, blooming **Botanical Rosetta, Layered Tulip, Jade Matcha Vortex & Golden Qahwa Halo** microfoam art (100% halal botanical/geometric art), live pouring ripples, tray-slide liquid slosh, and cocoa/cardamom/pistachio/saffron garnish sparkle.
-  - **Physical Barista Choreography & Category Tools (`src/engine/CafeScene.ts`):** Mobile portafilter with rising coffee grounds mound & animated **calibrated brushed-brass tamper**, 4 authentic category tools (**Ceramic Milk Pitcher**, **Bamboo Chasen Whisk**, **Hammered Brass Arabic Dallah**, **Gooseneck Spiral Bloom Kettle**), buoyant 3D ice cube physics, unique **3D architectural props for all 5 venues**, and **live 3D equipment evolution** per upgrade level.
-  - **Volumetric Steam & Rainy Window Glass (`src/shaders/steamShader.ts`):** Translucent buoyant 3D ice cubes dropping and bobbing inside iced lattes/cold brews with glistening glass condensation droplets.
-- **Nano Banana 3 Zero-Template Custom GUI:**
-  - Matte-glazed ceramic 9-slice modals, stitched kraft coffee-bag upgrade plaques, circular 0–12 bar brushed-brass pressure gauge, linen order ticket with brass clip, chamfered brass/ceramic/matcha pill buttons, bespoke artisanal café hand-lettered callout banners, **73 bespoke icons** (52 drinks, 16 equipment/bean/spice icons, 5 architectural venue miniatures), custom ceramic-and-brass splash artwork, and Android Adaptive App Icon.
+- **Blender 5.3 Procedural Modeling & Cycles Bake (`blender/bake_cafe_assets.py` & `blender/bake_hero_tools.py`):**
+  - 10 compact lightmap/AO-baked `.glb` models: dual-group espresso machine (with real Nano Banana 0–12 bar pressure dial faces), precision burr grinder, bamboo matcha whisk station, gooseneck kettle & V60 server, multi-drip cold brew tower, tiered glass pastry cloche, handcrafted hinoki serving tray, sunlit hinoki cafe counter, **6 sculpted hero barista tools** (`hero_tools.glb`: pinched-spout milk pitcher, curved Arabic dallah, 32-tine bamboo chasen, calibrated brass tamper, fluted spice shaker, and ticking analog wall clock), and **52 bespoke glass & ceramic beverage vessels** (`vessels_52.glb` + `vessels_meta.json`).
+- **Three.js Real-Time Shaders, Selective Bloom & Living Atmosphere (v1.3.0):**
+  - **Mobile-Safe Selective Warm Bloom (`UnrealBloomPass`):** Subtle golden specular bloom on brushed brass highlights & rainy evening pendant bulbs without whiteout wash.
+  - **Living Café Atmosphere:** Real-time ticking wall clock synced to device time, 64 floating sunlit golden dust motes in Light Mode, and gentle morning-breeze foliage sway.
+  - **Procedural PBR Normal & Roughness Maps (`src/engine/ProceduralTextures.ts`):** Crisp pale hinoki cypress wood grain, rich walnut accents, anisotropic brushed brass & copper, handmade speckled Japanese stoneware glaze, and warm sunlit glass caustics on the wooden tray.
+  - **3D Microfoam Meniscus & Interactive Botanical Latte Art GLSL Shader (`src/shaders/liquidShader.ts`):** Convex 3D foam meniscus dome, espresso crema micro-bubbles, real-time multi-strata beverage layers, and **Interactive Finger-Wiggle Pitcher Pour** expanding Botanical Rosetta, Layered Tulip, Jade Matcha Vortex & Golden Qahwa Halo art in real time (100% halal botanical/geometric art).
+  - **Physical Barista Choreography (`src/engine/CafeScene.ts`):** Mobile portafilter with animated brass tamper & bayonet lock-in, **Steam Wand Microfoam Frothing (60–65°C)** beneath the left chrome steam wand, **9.0 Bar Bullseye Micro-Zoom & 75ms Hit-Stop**, buoyant 3D ice cube physics, unique **3D architectural props for all 5 venues**, **live 3D equipment evolution**, and **360° Barista Showcase Mode** turntable inspection.
+- **Nano Banana 3 Zero-Template Custom GUI (100% Complete):**
+  - Matte-glazed ceramic 9-slice modals, stitched kraft coffee-bag upgrade plaques, circular 0–12 bar brushed-brass pressure gauge, linen order ticket with brass clip, chamfered brass/ceramic/matcha pill buttons, bespoke artisanal café hand-lettered callout banners, **all 73 hand-painted gouache icons** (52 drinks, 16 equipment/bean/spice icons, 5 isometric architectural venue miniatures), custom ceramic-and-brass splash artwork, and Android Adaptive App Icon.
 
 ---
 
 ## Gameplay Loop & Progression
 
-1. **Grind:** Hold anywhere to grind light, medium, or dark roasted Arabica beans into the brass portafilter.
-2. **Extract:** Pull and hold the gleaming brass lever and release inside the **8.5–9.8 bar Velvet Crema Pressure Zone**.
-3. **Pour & Layer:** Hold to pour silky microfoam or emerald ceremonial matcha strata (with physical translucent ice cubes for iced orders).
-4. **Garnish & Slide:** Dust cocoa, cardamom, saffron, or crushed pistachio and glide the wooden tray down the brass express rail to the pickup chute.
+1. **Grind & Tamp:** Hold anywhere to grind light, medium, or dark roasted Arabica beans into the brass portafilter with animated brass tamper press and metallic bayonet lock-in.
+2. **Extract / Whisk / Bloom:** Pull the gleaming brass lever (nail **8.8–9.2 bar** for **9.0 Bar Bullseye** camera zoom & +20% mastery!), whisk ceremonial matcha with the 32-tine bamboo chasen, or spiral-bloom Arabic qahwa & V60 pour-over.
+3. **Steam Wand Microfoam (Hot Milk Lattes) or Crystal Ice (Iced Drinks):** Froth silky milk beneath the chrome steam wand to **60–65°C** (+15% Silky Velvet) or drop crystal ice cubes matching Custom Order Notes (`LIGHT ICE` / `EXTRA ICE`).
+4. **Interactive Wiggle Pour & Layer:** Hold and gently sway left-right to bloom multi-leaf Botanical Rosetta art (+10% Artisan Craft).
+5. **Garnish, 360° Showcase & Swipe-to-Serve:** Dust cocoa, cardamom, saffron, or crushed pistachio (including `2x GARNISH` notes), optionally admire and share in **360° Barista Showcase Mode**, and swipe right across the wooden tray for **+15% Silky Glide**!
 
 - **52 Specialty 100% Halal Drinks** across Espresso, Matcha & Tea, Arabic & Spiced Qahwa, Cold Brew & Pour-Over, and Signature Artisanal tiers.
+- **Single-Origin Roast Lab:** Roast 10-minute Ethiopian Yirgacheffe, Yemeni Bani Matar, Sumatra Mandheling, or Uji First-Harvest Tencha House Bean Specials for +30–35% profit & Aroma XP.
+- **Custom Barista Order Notes (+25% Tip) & Timed 2x VIP Gold Orders** on the 3-ticket hanging brass order rail, plus **Daily Barista Contracts** and **5x Golden Aroma Surge** fever mode.
 - **8 Upgradable Equipment & Roast Profile Tracks** including passive online & **Offline Rewards** from the Multi-Drip Cold Brew Tower and Express Conveyor.
-- **Barista Golden Crema Flow Combos** (`1x` → `5x` tip multiplier).
 - **5 Iconic Cafe Venues:** *Minimalist Corner Kiosk → Sunlit Hinoki Tea House → Botanical Glasshouse Roastery → Coastal Terrace Bar → Grand 3-Floor Flagship Roastery*.
 
 ---

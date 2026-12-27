@@ -21,6 +21,8 @@ export class BaristaAudio {
   private grindFilter: BiquadFilterNode | null = null;
   private extractGain: GainNode | null = null;
   private extractFilter: BiquadFilterNode | null = null;
+  private steamGain: GainNode | null = null;
+  private steamFilter: BiquadFilterNode | null = null;
   private pourGain: GainNode | null = null;
   private pourFilter: BiquadFilterNode | null = null;
   private ambientGain: GainNode | null = null;
@@ -47,6 +49,7 @@ export class BaristaAudio {
     if (!sfxEnabled) {
       this.setGrindActive(false);
       this.setExtractActive(false);
+      this.setSteamFrothingActive(false);
       this.setPourActive(false);
     }
     this.syncAmbient();
@@ -95,6 +98,11 @@ export class BaristaAudio {
     const e = makeLoop('bandpass', 2400, 1.2);
     this.extractFilter = e.filter;
     this.extractGain = e.gain;
+
+    // Silky microfoam steam wand vortex purr (low-mid airy swirling hiss)
+    const st = makeLoop('bandpass', 1150, 2.8);
+    this.steamFilter = st.filter;
+    this.steamGain = st.gain;
 
     const p = makeLoop('bandpass', 1050, 2.4);
     this.pourFilter = p.filter;
@@ -200,6 +208,60 @@ export class BaristaAudio {
     bp.connect(gain);
     gain.connect(ctx.destination);
     src.start(now, Math.random() * 2.0, 0.08);
+  }
+
+  public setSteamFrothingActive(active: boolean, tempNorm = 0.5): void {
+    if (!this.ctx || !this.steamGain || !this.steamFilter) return;
+    const now = this.ctx.currentTime;
+    const vol = active && this.sfxEnabled ? 0.09 + tempNorm * 0.08 : 0.0001;
+    this.steamGain.gain.setTargetAtTime(vol, now, 0.06);
+    if (active) {
+      // Acoustic microfoam vortex lowers slightly in airy hiss pitch as milk turns velvety thick at 60-65°C!
+      this.steamFilter.frequency.setTargetAtTime(1650 - tempNorm * 680 + Math.random() * 80, now, 0.06);
+    }
+  }
+
+  /** Metallic bayonet lock-in snap when portafilter twists 55° into the group head. */
+  public playBayonetLock(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.045;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = i === 0 ? 1850 : 3200;
+      bp.Q.value = 14;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(i === 0 ? 0.16 : 0.20, t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.055);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
+      src.start(t, Math.random() * 1.6, 0.06);
+    }
+  }
+
+  /** Material-specific settle clink: resonant thick ceramic porcelain vs crisp borosilicate glass! */
+  public playVesselSettle(isGlass: boolean, strength = 1.0): void {
+    if (!this.ctx || !this.noiseBuffer || !this.sfxEnabled) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.value = isGlass ? (4800 + Math.random() * 500) : (2650 + Math.random() * 320);
+    flt.Q.value = isGlass ? 20.0 : 10.5;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime((isGlass ? 0.14 : 0.19) * strength, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + (isGlass ? 0.048 : 0.068));
+    src.connect(flt);
+    flt.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now, Math.random() * 2.0, 0.075);
   }
 
   public setExtractActive(active: boolean, pressureNorm = 0.5): void {

@@ -71,8 +71,10 @@ async function bootstrap(): Promise<void> {
   let ui!: AppUI;
   const controller = new BaristaController(scene, save, audio, {
     onQueueChanged: (queue, activeIdx, cup) => ui?.onQueueChanged(queue, activeIdx, cup),
-    onStageChanged: (stage, drink, iceCount) => ui?.onStageChanged(stage, drink, iceCount),
-    onProgressTick: (stage, norm, bar, sMin, sMax) => ui?.onProgressTick(stage, norm, bar, sMin, sMax),
+    onStageChanged: (stage, drink, iceCount, iceTarget, customNote, garnishTaps) =>
+      ui?.onStageChanged(stage, drink, iceCount, iceTarget, customNote, garnishTaps),
+    onProgressTick: (stage, norm, bar, sMin, sMax, steamTempC) =>
+      ui?.onProgressTick(stage, norm, bar, sMin, sMax, steamTempC),
     onCallout: (badge) => ui?.showCallout(badge),
     onComboChanged: (streak, mult, surgeSec) => ui?.onComboChanged(streak, mult, surgeSec),
     onCupServed: (ev) => ui?.onCupServed(ev),

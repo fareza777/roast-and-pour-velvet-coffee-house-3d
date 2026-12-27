@@ -59,6 +59,7 @@
                     <span id="order-tag-roast" class="order-chip roast">DARK</span>
                   </div>
                   <div id="order-drink-name" class="order-name">Velvet Single Espresso</div>
+                  <div id="order-custom-note" class="order-note-pill hidden"></div>
                   <div class="order-reward-row">
                     <img src="./assets/icons/gear_12.png" alt="" class="tiny-coin" />
                     <span id="order-price-est">14</span>
@@ -87,6 +88,9 @@
           <button class="vip-pill-btn" id="btn-vip-rush">
             <span id="vip-rush-label">VIP 2x Rush</span>
           </button>
+          <button class="roast-lab-pill hidden" id="btn-roast-lab-pill" type="button">
+            <span id="roast-lab-pill-label">Lot Active</span>
+          </button>
         </div>
       </section>
 
@@ -101,11 +105,27 @@
         <span>SWIPE TRAY RIGHT FOR +15% SILKY GLIDE →</span>
       </div>
 
+      <!-- 360° Barista Showcase Quick Camera Button (Shown during Stage 4 Garnish) -->
+      <button id="btn-open-showcase" class="showcase-fab hidden" type="button" title="360° Barista Showcase">
+        <span>📷 360°</span>
+      </button>
+
       <!-- Nano Banana Brass Espresso Pressure Gauge (Shown during EXTRACT) -->
       <div id="pressure-gauge-wrap" class="pressure-gauge-wrap hidden">
         <img src="./assets/gui/gauge_brass.png" alt="Pressure Gauge" class="pressure-gauge-img" />
         <div id="pressure-needle" class="pressure-needle"></div>
         <div class="pressure-readout"><span id="pressure-bar-num">0.0</span> bar</div>
+      </div>
+
+      <!-- Brass Steam Wand Microfoam Thermometer (Shown during STEAM) -->
+      <div id="steam-thermo-wrap" class="steam-thermo-wrap hidden">
+        <div class="steam-thermo-title">STEAM</div>
+        <div class="steam-thermo-bar">
+          <div id="steam-thermo-sweet" class="steam-thermo-sweet"></div>
+          <div id="steam-thermo-fill" class="steam-thermo-fill"></div>
+        </div>
+        <div class="steam-thermo-readout"><span id="steam-temp-num">20</span>°C</div>
+        <div class="steam-thermo-target">60–65°C</div>
       </div>
 
       <!-- Bottom 1-Finger Tactile Barista Control Zone + Safe Navigation Dock -->
@@ -168,6 +188,19 @@
           <button id="btn-close-modal" class="modal-close-btn" type="button" aria-label="Close">✕</button>
         </div>
         <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- 360° Barista Showcase Minimal HUD Overlay -->
+    <div id="showcase-overlay" class="showcase-overlay hidden">
+      <div class="showcase-header-pill">
+        <span class="showcase-kicker">360° BARISTA SHOWCASE</span>
+        <strong id="showcase-drink-title">Velvet Oat Latte</strong>
+        <span id="showcase-drink-sub" class="showcase-sub">Sunlit Hinoki Counter</span>
+      </div>
+      <div class="showcase-actions-row">
+        <button id="btn-showcase-exit" class="pill-btn ceramic" type="button">Back to Counter</button>
+        <button id="btn-showcase-share" class="pill-btn brass" type="button">Share Creation</button>
       </div>
     </div>
 
