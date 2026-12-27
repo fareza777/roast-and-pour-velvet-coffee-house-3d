@@ -710,6 +710,7 @@ export class BaristaController {
 
     this.held = false;
     this.stage = 'sliding';
+    this.emitStageChanged();
     this.scene.updateBaristaAction({ held: false, garnishAmount: noteFulfilled && activeOrder.customNote === 'double_garnish' ? 1.25 : 1.0 });
     this.scene.triggerGarnishSparkle();
     this.audio.playGarnishShake();

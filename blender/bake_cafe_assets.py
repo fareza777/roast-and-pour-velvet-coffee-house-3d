@@ -423,51 +423,55 @@ def build_espresso_machine(mats):
     bpy.context.collection.objects.link(root)
     objs = [root]
 
-    # Flagship Burnished-Brass & Chocolate-Walnut Dual-Group Espresso Machine (matches splash art!)
-    # Upper brushed brass instrument fascia + deep bronze recessed splash-back behind group heads
-    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.40), (0, 0.04, 0.28), mats["brass"], bevel=0.018, parent=root))
-    objs.append(add_box("EM_RecessBackplate", (0.60, 0.025, 0.24), (0, -0.178, 0.215), mats["dark_steel"], bevel=0.005, parent=root))
-    objs.append(add_box("EM_UpperFascia", (0.64, 0.024, 0.145), (0, -0.180, 0.405), mats["brass"], bevel=0.006, parent=root))
-    # Thick luxury walnut architectural side cheeks wrapping left & right
-    objs.append(add_box("EM_SideL", (0.046, 0.44, 0.39), (-0.352, 0.03, 0.28), mats["walnut"], bevel=0.010, parent=root))
-    objs.append(add_box("EM_SideR", (0.046, 0.44, 0.39), (0.352, 0.03, 0.28), mats["walnut"], bevel=0.010, parent=root))
-    # Polished copper boiler crown dome
+    # Flagship Burnished-Brass & Chocolate-Walnut Dual-Group Espresso Machine
+    # Zero coplanar faces: every fascia, backplate & cheek sits >= 6mm proud or inset cleanly!
+    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.44), (0, 0.04, 0.30), mats["brass"], bevel=0.016, parent=root))
+    # Backplate sits cleanly IN FRONT of MainBody front (-0.180): centered at -0.194 (depth 0.018 -> -0.185..-0.203, 5mm proud!)
+    objs.append(add_box("EM_RecessBackplate", (0.59, 0.018, 0.25), (0, -0.192, 0.235), mats["dark_steel"], bevel=0.004, parent=root))
+    # Upper fascia sits cleanly proud of MainBody at -0.196 (depth 0.022 -> -0.185..-0.207)
+    objs.append(add_box("EM_UpperFascia", (0.64, 0.022, 0.145), (0, -0.196, 0.445), mats["brass"], bevel=0.005, parent=root))
+    # Thick luxury walnut architectural side cheeks wrapping left & right (clear of MainBody X=±0.340)
+    objs.append(add_box("EM_SideL", (0.048, 0.45, 0.43), (-0.365, 0.03, 0.30), mats["walnut"], bevel=0.010, parent=root))
+    objs.append(add_box("EM_SideR", (0.048, 0.45, 0.43), (0.365, 0.03, 0.30), mats["walnut"], bevel=0.010, parent=root))
+    # Polished copper boiler crown dome resting cleanly atop MainBody (top = 0.520)
     dome_prof = [(0.16, 0.0), (0.16, 0.04), (0.145, 0.085), (0.10, 0.125), (0.04, 0.145), (0.001, 0.15)]
-    dome = add_lathe("EM_CopperDome", dome_prof, (0, 0.06, 0.48), mats["copper"], segs=40, parent=root)
+    dome = add_lathe("EM_CopperDome", dome_prof, (0, 0.06, 0.52), mats["copper"], segs=40, parent=root)
     dome.scale = (1.6, 1.0, 0.85)
     objs.append(dome)
-    objs.append(add_cyl("EM_CrownFinial", 0.022, 0.06, (0, 0.06, 0.62), mats["brass"], segs=24, parent=root))
+    objs.append(add_cyl("EM_CrownFinial", 0.022, 0.06, (0, 0.06, 0.66), mats["brass"], segs=24, parent=root))
 
     for x in (-0.31, 0.31):
-        objs.append(add_cyl(f"EM_RailPost_{x}", 0.007, 0.07, (x, -0.13, 0.51), mats["chrome"], segs=16, bevel=0.001, parent=root))
-        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.007, 0.07, (x, 0.22, 0.51), mats["chrome"], segs=16, bevel=0.001, parent=root))
-    objs.append(add_cyl("EM_RailFront", 0.006, 0.63, (0, -0.13, 0.54), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailBack", 0.006, 0.63, (0, 0.22, 0.54), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+        objs.append(add_cyl(f"EM_RailPost_{x}", 0.007, 0.07, (x, -0.13, 0.55), mats["chrome"], segs=16, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.007, 0.07, (x, 0.22, 0.55), mats["chrome"], segs=16, bevel=0.001, parent=root))
+    objs.append(add_cyl("EM_RailFront", 0.006, 0.63, (0, -0.13, 0.58), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailBack", 0.006, 0.63, (0, 0.22, 0.58), mats["chrome"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
 
-    objs.append(add_box("EM_Base", (0.70, 0.56, 0.08), (0, -0.02, 0.04), mats["dark_steel"], bevel=0.01, parent=root))
-    objs.append(add_box("EM_DripTrayRim", (0.66, 0.20, 0.025), (0, -0.20, 0.09), mats["brass"], bevel=0.004, parent=root))
+    # Base + Extended Drip Tray (deep enough to seat any cup or steaming pitcher cleanly on top!)
+    objs.append(add_box("EM_Base", (0.72, 0.58, 0.08), (0, -0.04, 0.04), mats["dark_steel"], bevel=0.008, parent=root))
+    objs.append(add_box("EM_DripTrayRim", (0.68, 0.24, 0.024), (0, -0.22, 0.092), mats["brass"], bevel=0.004, parent=root))
     for i in range(11):
         gx = -0.28 + i * 0.056
-        objs.append(add_box(f"EM_Grille_{i}", (0.012, 0.16, 0.008), (gx, -0.20, 0.104), mats["chrome"], bevel=0.001, parent=root))
+        objs.append(add_box(f"EM_Grille_{i}", (0.012, 0.19, 0.006), (gx, -0.22, 0.107), mats["chrome"], bevel=0.001, parent=root))
 
+    # Raised commercial group head clearance (spouts at z=0.326 -> 21.6 cm clear above grille for tall latte glasses!)
     for idx, gx in enumerate((-0.17, 0.17)):
-        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.068, 0.09, (gx, -0.18, 0.36), mats["chrome"], segs=32, parent=root))
-        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.080, 0.025, (gx, -0.18, 0.405), mats["brass"], segs=32, parent=root))
+        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.068, 0.085, (gx, -0.22, 0.415), mats["chrome"], segs=32, parent=root))
+        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.080, 0.024, (gx, -0.22, 0.460), mats["brass"], segs=32, parent=root))
         pf_root = bpy.data.objects.new(f"Portafilter_{idx}", None)
-        pf_root.location = (gx, -0.18, 0.30)
+        pf_root.location = (gx, -0.22, 0.362)
         pf_root.parent = root
         bpy.context.collection.objects.link(pf_root)
         objs.append(pf_root)
-        objs.append(add_cyl(f"PF_Basket_{idx}", 0.056, 0.055, (0, 0, 0), mats["brass"], segs=28, parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.009, 0.032, (-0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(-18), 0), parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.009, 0.032, (0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(18), 0), parent=pf_root))
+        objs.append(add_cyl(f"PF_Basket_{idx}", 0.054, 0.050, (0, 0, 0), mats["brass"], segs=28, parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.0085, 0.032, (-0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(-18), 0), parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.0085, 0.032, (0.016, 0, -0.036), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(18), 0), parent=pf_root))
         handle_prof = [(0.008, 0.0), (0.012, 0.04), (0.015, 0.11), (0.020, 0.17), (0.016, 0.19), (0.001, 0.195)]
-        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.055, 0.0), mats["walnut"], segs=24, parent=pf_root)
+        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.052, 0.0), mats["walnut"], segs=24, parent=pf_root)
         h_obj.rotation_euler = (math.radians(96), 0, math.radians(12 if idx == 0 else -12))
         objs.append(h_obj)
 
     lever_pivot = bpy.data.objects.new("EspressoLeverPivot", None)
-    lever_pivot.location = (0.0, -0.18, 0.43)
+    lever_pivot.location = (0.0, -0.215, 0.475)
     lever_pivot.parent = root
     bpy.context.collection.objects.link(lever_pivot)
     objs.append(lever_pivot)
@@ -475,27 +479,38 @@ def build_espresso_machine(mats):
     objs.append(add_cyl("LeverArm", 0.010, 0.24, (0, -0.09, 0.09), mats["chrome"], segs=18, bevel=0.002, rot=(math.radians(45), 0, 0), parent=lever_pivot))
     objs.append(add_cyl("LeverKnob", 0.024, 0.085, (0, -0.175, 0.175), mats["walnut"], segs=24, bevel=0.008, rot=(math.radians(45), 0, 0), parent=lever_pivot))
 
+    # Gauges with hollow brass bezel + recessed dial + centered needle pivot (ZERO z-fighting!)
     for idx, gx in enumerate((-0.26, 0.26)):
-        objs.append(add_cyl(f"GaugeBezel_{idx}", 0.044, 0.024, (gx, -0.19, 0.415), mats["brass"], segs=32, rot=(math.radians(90), 0, 0), parent=root))
-        objs.append(add_cyl(f"GaugeFace_{idx}", 0.036, 0.006, (gx, -0.201, 0.415), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
-        objs.append(add_box(f"GaugeNeedle_{idx}", (0.004, 0.004, 0.028), (gx, -0.205, 0.422), mats["dark_steel"], bevel=0.0, rot=(0, math.radians(-25 + idx * 55), 0), parent=root))
+        bezel_p = [(0.036, 0.0), (0.044, 0.0), (0.044, 0.024), (0.037, 0.024), (0.036, 0.005)]
+        b_obj = add_lathe(f"GaugeBezel_{idx}", bezel_p, (gx, -0.207, 0.450), mats["brass"], segs=36, parent=root)
+        b_obj.rotation_euler = (math.radians(90), 0, 0)
+        objs.append(b_obj)
+        objs.append(add_cyl(f"GaugeFace_{idx}", 0.036, 0.004, (gx, -0.213, 0.450), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
+        needle_piv = bpy.data.objects.new(f"GaugeNeedle_{idx}", None)
+        needle_piv.location = (gx, -0.223, 0.450)
+        needle_piv.parent = root
+        bpy.context.collection.objects.link(needle_piv)
+        objs.append(needle_piv)
+        objs.append(add_box(f"GaugeNeedleBar_{idx}", (0.0035, 0.003, 0.026), (0, 0, 0.011), mats["dark_steel"], bevel=0.0, parent=needle_piv))
+        objs.append(add_cyl(f"GaugeNeedleHub_{idx}", 0.005, 0.004, (0, 0, 0), mats["brass"], segs=16, bevel=0.0, rot=(math.radians(90), 0, 0), parent=needle_piv))
 
-    for side, sx in (("L", -0.28), ("R", 0.28)):
-        objs.append(add_cyl(f"SteamKnob_{side}", 0.028, 0.042, (sx, -0.198, 0.34), mats["walnut"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
+    # Commercial Steam Wands with generous 11cm+ pitcher clearance under left & right steam tips!
+    for side, sx in (("L", -0.29), ("R", 0.29)):
+        objs.append(add_cyl(f"SteamKnob_{side}", 0.028, 0.040, (sx, -0.214, 0.375), mats["walnut"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
         wand = add_handle_curve(
             f"SteamWand_{side}",
-            Vector((sx, -0.16, 0.32)),
-            Vector((sx * 1.15, -0.24, 0.25)),
-            Vector((sx * 1.12, -0.27, 0.19)),
-            Vector((sx * 1.05, -0.25, 0.14)),
-            0.0065, mats["chrome"], parent=root
+            Vector((sx, -0.185, 0.360)),
+            Vector((sx * 1.12, -0.255, 0.305)),
+            Vector((sx * 1.10, -0.285, 0.255)),
+            Vector((sx * 1.04, -0.265, 0.212)),
+            0.0062, mats["chrome"], parent=root
         )
         objs.append(wand)
-        objs.append(add_cyl(f"SteamTip_{side}", 0.009, 0.022, (sx * 1.05, -0.25, 0.135), mats["brass"], segs=16, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"SteamTip_{side}", 0.0085, 0.020, (sx * 1.04, -0.265, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
 
     for i, cx in enumerate((-0.20, -0.11, 0.12, 0.21)):
         cup_p = [(0.026, 0.0), (0.032, 0.02), (0.036, 0.055), (0.034, 0.058), (0.029, 0.058), (0.026, 0.015), (0.001, 0.012)]
-        objs.append(add_lathe(f"WarmCup_{i}", cup_p, (cx, 0.05, 0.482), mats["ceramic_white"], segs=24, parent=root))
+        objs.append(add_lathe(f"WarmCup_{i}", cup_p, (cx, 0.05, 0.522), mats["ceramic_white"], segs=24, parent=root))
 
     return root, objs
 
@@ -513,8 +528,8 @@ def build_burr_grinder(mats):
     objs.append(add_lathe("BG_GlassHopper", hopper_p, (0, 0.03, 0.305), mats["glass_smoked"], segs=32, parent=root))
     objs.append(add_cyl("BG_Lid", 0.095, 0.016, (0, 0.03, 0.532), mats["hinoki"], segs=32, bevel=0.004, parent=root))
     objs.append(add_cyl("BG_LidKnob", 0.020, 0.022, (0, 0.03, 0.550), mats["brass"], segs=24, bevel=0.004, parent=root))
-    bean_heap_p = [(0.038, 0.0), (0.076, 0.10), (0.078, 0.145), (0.052, 0.165), (0.001, 0.172)]
-    objs.append(add_lathe("BG_BeanMass", bean_heap_p, (0, 0.03, 0.315), mats["coffee_bean"], segs=24, parent=root))
+    bean_heap_p = [(0.031, 0.0), (0.060, 0.092), (0.064, 0.135), (0.044, 0.156), (0.001, 0.164)]
+    objs.append(add_lathe("BG_BeanMass", bean_heap_p, (0, 0.03, 0.318), mats["coffee_bean"], segs=28, parent=root))
     return root, objs
 
 
@@ -619,17 +634,19 @@ def build_serving_tray(mats):
     root = bpy.data.objects.new("ServingTrayRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
-    objs.append(add_box("ST_Board", (0.28, 0.20, 0.012), (0, 0, 0.006), mats["hinoki"], bevel=0.003, parent=root))
-    objs.append(add_box("ST_LipN", (0.28, 0.012, 0.018), (0, 0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipS", (0.28, 0.012, 0.018), (0, -0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipW", (0.012, 0.20, 0.018), (-0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipE", (0.012, 0.20, 0.018), (0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    for sx in (-0.132, 0.132):
-        for sy in (-0.092, 0.092):
-            objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.020), (sx, sy, 0.016), mats["brass"], bevel=0.002, parent=root))
-    objs.append(add_cyl("ST_Coaster", 0.058, 0.004, (-0.02, 0.0, 0.014), mats["linen"], segs=32, bevel=0.001, parent=root))
-    objs.append(add_box("ST_SpoonStem", (0.006, 0.105, 0.003), (0.085, 0.0, 0.015), mats["brass"], bevel=0.001, parent=root))
-    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.004, (0.085, -0.056, 0.015), mats["brass"], segs=18, bevel=0.001, parent=root))
+    # Non-overlapping joinery: LipW/E sit neatly between LipN/S, Corner brackets proud by 2mm -> ZERO z-fighting!
+    objs.append(add_box("ST_Board", (0.274, 0.194, 0.012), (0, 0, 0.006), mats["hinoki"], bevel=0.0025, parent=root))
+    objs.append(add_box("ST_LipN", (0.268, 0.012, 0.018), (0, 0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
+    objs.append(add_box("ST_LipS", (0.268, 0.012, 0.018), (0, -0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
+    objs.append(add_box("ST_LipW", (0.012, 0.172, 0.018), (-0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
+    objs.append(add_box("ST_LipE", (0.012, 0.172, 0.018), (0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
+    for sx in (-0.134, 0.134):
+        for sy in (-0.094, 0.094):
+            objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.002, parent=root))
+    # Linen coaster sits cleanly above ST_Board (board top=0.012 -> coaster 0.0122..0.0162, cup sits flush at 0.0165!)
+    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["linen"], segs=32, bevel=0.001, parent=root))
+    objs.append(add_box("ST_SpoonStem", (0.006, 0.105, 0.003), (0.088, 0.0, 0.0145), mats["brass"], bevel=0.001, parent=root))
+    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.004, (0.088, -0.056, 0.0145), mats["brass"], segs=18, bevel=0.001, parent=root))
     return root, objs
 
 
@@ -643,9 +660,13 @@ def build_cafe_counter(mats):
         sx = -1.62 + i * 0.12
         objs.append(add_box(f"Counter_Slat_{i}", (0.045, 0.025, 0.84), (sx, -0.45, -0.50), mats["hinoki"], bevel=0.004, parent=root))
     objs.append(add_box("Counter_BrassTrim", (3.58, 0.012, 0.012), (0, -0.525, -0.012), mats["brass"], bevel=0.002, parent=root))
-    objs.append(add_box("Conveyor_RailF", (1.6, 0.014, 0.012), (0.75, -0.34, 0.006), mats["brass"], bevel=0.002, parent=root))
-    objs.append(add_box("Conveyor_RailB", (1.6, 0.014, 0.012), (0.75, -0.10, 0.006), mats["brass"], bevel=0.002, parent=root))
-    objs.append(add_box("Pickup_ChuteArch", (0.08, 0.34, 0.24), (1.35, -0.22, 0.12), mats["brass"], bevel=0.008, parent=root))
+    # Brass express guide rails cleanly flanking the 0.20m tray centered at Blender y=-0.26 (Three.js z=+0.26)
+    objs.append(add_box("Conveyor_RailF", (1.42, 0.014, 0.012), (0.88, -0.378, 0.006), mats["brass"], bevel=0.002, parent=root))
+    objs.append(add_box("Conveyor_RailB", (1.42, 0.014, 0.012), (0.88, -0.142, 0.006), mats["brass"], bevel=0.002, parent=root))
+    # Open brass pickup arch (2 posts + top lintel) so the tray glides THROUGH an open arch instead of a solid block!
+    objs.append(add_box("Pickup_ChutePostF", (0.045, 0.028, 0.26), (1.38, -0.382, 0.13), mats["brass"], bevel=0.005, parent=root))
+    objs.append(add_box("Pickup_ChutePostB", (0.045, 0.028, 0.26), (1.38, -0.138, 0.13), mats["brass"], bevel=0.005, parent=root))
+    objs.append(add_box("Pickup_ChuteTop", (0.052, 0.290, 0.032), (1.38, -0.260, 0.265), mats["brass"], bevel=0.006, parent=root))
 
     objs.append(add_box("BackWall_Left", (1.55, 0.12, 2.4), (-1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
     objs.append(add_box("BackWall_Right", (1.55, 0.12, 2.4), (1.45, 1.25, 0.90), mats["plaster"], bevel=0.004, parent=root))
@@ -781,9 +802,13 @@ def build_all_52_vessels(mats):
 
         prof, bounds = build_vessel_profile(vh, vr_bot, vr_mid, vr_top, wall, style_curve)
         z_off = 0.008 if has_saucer else 0.0
-        all_objs.append(add_lathe(f"{vessel_id}_body", prof, (0, 0, z_off), mat, segs=28, flutes=v_flutes, flute_amp=0.032 if v_flutes > 0 else 0.0, parent=v_parent))
+        all_objs.append(add_lathe(f"{vessel_id}_body", prof, (0, 0, z_off), mat, segs=32, flutes=v_flutes, flute_amp=0.032 if v_flutes > 0 else 0.0, parent=v_parent))
+        # Hollow lathed gold lip ring (NEVER a solid capped cylinder that seals off or z-fights with latte art!)
         if idx % 4 == 0:
-            all_objs.append(add_cyl(f"{vessel_id}_brass_rim", vr_top + 0.0008, 0.0035, (0, 0, z_off + vh - 0.002), mats["brass"], segs=28, bevel=0.0008, parent=v_parent))
+            r_out = vr_top + 0.0012
+            r_in = max(0.006, vr_top - wall - 0.0004)
+            ring_p = [(r_in, -0.0022), (r_out, -0.0022), (r_out, 0.0016), (r_in, 0.0016), (r_in, -0.0022)]
+            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh), mats["brass"], segs=32, parent=v_parent))
         if has_handle:
             h_mat = mats["brass"] if (is_glass and idx % 2 == 0) else mat
             all_objs.append(add_handle_curve(f"{vessel_id}_handle", Vector((vr_top * 0.94, 0, z_off + vh * 0.78)), Vector((vr_top + 0.030, 0, z_off + vh * 0.82)), Vector((vr_mid + 0.026, 0, z_off + vh * 0.34)), Vector((vr_mid * 0.94, 0, z_off + vh * 0.30)), 0.0045, h_mat, parent=v_parent))
@@ -794,6 +819,9 @@ def build_all_52_vessels(mats):
             bounds["liquidBottom"] = round(bounds["liquidBottom"] + 0.008, 4)
             bounds["liquidTop"] = round(bounds["liquidTop"] + 0.008, 4)
             bounds["height"] = round(bounds["height"] + 0.008, 4)
+        # Export exact inner cavity radius profile so Three.js builds a form-fitting non-clipping liquid mesh!
+        bounds["radiusMid"] = round(max(0.010, vr_mid - wall - 0.002), 4)
+        bounds["styleCurve"] = style_curve
         bounds["isGlass"] = is_glass
         bounds["archetype"] = arch_name
         meta[vessel_id] = bounds

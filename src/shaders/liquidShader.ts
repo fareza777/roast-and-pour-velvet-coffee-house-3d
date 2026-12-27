@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: false,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     uniforms: {
       uTime: { value: 0 },
       uFill: { value: 0.001 },
@@ -56,11 +56,11 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         if (vIsTop > 0.01) {
           float radial = length(pos.xz);
           float rNorm = clamp(length(vTopUv), 0.0, 1.0);
-          // Luscious 3D convex microfoam meniscus pillow dome when cup approaches full!
-          float foamDome = (1.0 - rNorm * rNorm) * 0.0052 * smoothstep(0.55, 0.95, fill);
-          float ripple = sin(radial * 95.0 - uTime * 13.0) * 0.0022 * uPouring;
-          float microWave = cos(pos.x * 48.0 + uTime * 3.0) * sin(pos.z * 48.0 - uTime * 2.4) * 0.0006;
-          float slosh = (pos.x * uSloshX + pos.z * uSloshZ) * 0.22;
+          // Luscious 3D convex microfoam meniscus pillow dome safely contained beneath vessel rim
+          float foamDome = (1.0 - rNorm * rNorm) * 0.022 * smoothstep(0.55, 0.94, fill);
+          float ripple = sin(radial * 95.0 - uTime * 13.0) * 0.008 * uPouring;
+          float microWave = cos(pos.x * 48.0 + uTime * 3.0) * sin(pos.z * 48.0 - uTime * 2.4) * 0.003;
+          float slosh = (pos.x * uSloshX + pos.z * uSloshZ) * 0.16;
           pos.y += (foamDome + ripple + microWave + slosh) * vIsTop;
         }
 

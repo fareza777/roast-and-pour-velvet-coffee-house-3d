@@ -5,6 +5,8 @@
     "liquidTop": 0.0637,
     "radiusBottom": 0.0178,
     "radiusTop": 0.0268,
+    "radiusMid": 0.0244,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "demitasse"
   },
@@ -14,6 +16,8 @@
     "liquidTop": 0.0626,
     "radiusBottom": 0.0206,
     "radiusTop": 0.0253,
+    "radiusMid": 0.0237,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "ristretto_stone"
   },
@@ -23,6 +27,8 @@
     "liquidTop": 0.0764,
     "radiusBottom": 0.0204,
     "radiusTop": 0.0296,
+    "radiusMid": 0.0252,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "fluted_cortado"
   },
@@ -32,6 +38,8 @@
     "liquidTop": 0.0687,
     "radiusBottom": 0.0265,
     "radiusTop": 0.0449,
+    "radiusMid": 0.0402,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "flat_white_wide"
   },
@@ -41,6 +49,8 @@
     "liquidTop": 0.0911,
     "radiusBottom": 0.028,
     "radiusTop": 0.0385,
+    "radiusMid": 0.036,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "velvet_latte_mug"
   },
@@ -50,6 +60,8 @@
     "liquidTop": 0.0745,
     "radiusBottom": 0.0216,
     "radiusTop": 0.0391,
+    "radiusMid": 0.0348,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "cappuccino_tulip"
   },
@@ -59,6 +71,8 @@
     "liquidTop": 0.1013,
     "radiusBottom": 0.0257,
     "radiusTop": 0.0376,
+    "radiusMid": 0.0329,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "double_wall_glass"
   },
@@ -68,6 +82,8 @@
     "liquidTop": 0.1347,
     "radiusBottom": 0.0233,
     "radiusTop": 0.0355,
+    "radiusMid": 0.0291,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "tall_macchiato"
   },
@@ -77,6 +93,8 @@
     "liquidTop": 0.0595,
     "radiusBottom": 0.0191,
     "radiusTop": 0.0323,
+    "radiusMid": 0.0265,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "finjan_qahwa"
   },
@@ -86,6 +104,8 @@
     "liquidTop": 0.073,
     "radiusBottom": 0.03,
     "radiusTop": 0.0515,
+    "radiusMid": 0.049,
+    "styleCurve": "bowl",
     "isGlass": false,
     "archetype": "chawan_matcha"
   },
@@ -95,6 +115,8 @@
     "liquidTop": 0.1276,
     "radiusBottom": 0.0254,
     "radiusTop": 0.0325,
+    "radiusMid": 0.0273,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "iced_matcha_tall"
   },
@@ -104,6 +126,8 @@
     "liquidTop": 0.1256,
     "radiusBottom": 0.0288,
     "radiusTop": 0.0344,
+    "radiusMid": 0.0309,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "ribbed_iced"
   },
@@ -113,6 +137,8 @@
     "liquidTop": 0.098,
     "radiusBottom": 0.0209,
     "radiusTop": 0.0277,
+    "radiusMid": 0.0164,
+    "styleCurve": "hourglass",
     "isGlass": true,
     "archetype": "turkish_tulip"
   },
@@ -122,6 +148,8 @@
     "liquidTop": 0.0937,
     "radiusBottom": 0.0273,
     "radiusTop": 0.048,
+    "radiusMid": 0.01,
+    "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"
   },
@@ -131,6 +159,8 @@
     "liquidTop": 0.1225,
     "radiusBottom": 0.041,
     "radiusTop": 0.0252,
+    "radiusMid": 0.041,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "kyoto_decanter"
   },
@@ -140,6 +170,8 @@
     "liquidTop": 0.1061,
     "radiusBottom": 0.0407,
     "radiusTop": 0.0274,
+    "radiusMid": 0.0349,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "v60_server"
   },
@@ -149,6 +181,8 @@
     "liquidTop": 0.092,
     "radiusBottom": 0.0298,
     "radiusTop": 0.0324,
+    "radiusMid": 0.0329,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "nordic_tumbler"
   },
@@ -158,6 +192,8 @@
     "liquidTop": 0.1483,
     "radiusBottom": 0.0243,
     "radiusTop": 0.0286,
+    "radiusMid": 0.0252,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "highball_sparkle"
   },
@@ -167,6 +203,8 @@
     "liquidTop": 0.0697,
     "radiusBottom": 0.0202,
     "radiusTop": 0.0302,
+    "radiusMid": 0.0276,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "demitasse"
   },
@@ -176,6 +214,8 @@
     "liquidTop": 0.0682,
     "radiusBottom": 0.02,
     "radiusTop": 0.0245,
+    "radiusMid": 0.023,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "ristretto_stone"
   },
@@ -185,6 +225,8 @@
     "liquidTop": 0.0758,
     "radiusBottom": 0.0198,
     "radiusTop": 0.0288,
+    "radiusMid": 0.0244,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "fluted_cortado"
   },
@@ -194,6 +236,8 @@
     "liquidTop": 0.075,
     "radiusBottom": 0.0257,
     "radiusTop": 0.0437,
+    "radiusMid": 0.0391,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "flat_white_wide"
   },
@@ -203,6 +247,8 @@
     "liquidTop": 0.0998,
     "radiusBottom": 0.0272,
     "radiusTop": 0.0374,
+    "radiusMid": 0.0349,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "velvet_latte_mug"
   },
@@ -212,6 +258,8 @@
     "liquidTop": 0.0815,
     "radiusBottom": 0.0244,
     "radiusTop": 0.0439,
+    "radiusMid": 0.0391,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "cappuccino_tulip"
   },
@@ -221,6 +269,8 @@
     "liquidTop": 0.1111,
     "radiusBottom": 0.025,
     "radiusTop": 0.0365,
+    "radiusMid": 0.032,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "double_wall_glass"
   },
@@ -230,6 +280,8 @@
     "liquidTop": 0.1337,
     "radiusBottom": 0.0226,
     "radiusTop": 0.0344,
+    "radiusMid": 0.0283,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "tall_macchiato"
   },
@@ -239,6 +291,8 @@
     "liquidTop": 0.065,
     "radiusBottom": 0.0185,
     "radiusTop": 0.0314,
+    "radiusMid": 0.0257,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "finjan_qahwa"
   },
@@ -248,6 +302,8 @@
     "liquidTop": 0.0801,
     "radiusBottom": 0.0291,
     "radiusTop": 0.0501,
+    "radiusMid": 0.0476,
+    "styleCurve": "bowl",
     "isGlass": false,
     "archetype": "chawan_matcha"
   },
@@ -257,6 +313,8 @@
     "liquidTop": 0.1403,
     "radiusBottom": 0.0286,
     "radiusTop": 0.0364,
+    "radiusMid": 0.0307,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "iced_matcha_tall"
   },
@@ -266,6 +324,8 @@
     "liquidTop": 0.1376,
     "radiusBottom": 0.028,
     "radiusTop": 0.0335,
+    "radiusMid": 0.03,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "ribbed_iced"
   },
@@ -275,6 +335,8 @@
     "liquidTop": 0.0973,
     "radiusBottom": 0.0203,
     "radiusTop": 0.0269,
+    "radiusMid": 0.0159,
+    "styleCurve": "hourglass",
     "isGlass": true,
     "archetype": "turkish_tulip"
   },
@@ -284,6 +346,8 @@
     "liquidTop": 0.103,
     "radiusBottom": 0.0267,
     "radiusTop": 0.0467,
+    "radiusMid": 0.01,
+    "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"
   },
@@ -293,6 +357,8 @@
     "liquidTop": 0.134,
     "radiusBottom": 0.0399,
     "radiusTop": 0.0245,
+    "radiusMid": 0.0398,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "kyoto_decanter"
   },
@@ -302,6 +368,8 @@
     "liquidTop": 0.1167,
     "radiusBottom": 0.0453,
     "radiusTop": 0.0306,
+    "radiusMid": 0.0391,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "v60_server"
   },
@@ -311,6 +379,8 @@
     "liquidTop": 0.1009,
     "radiusBottom": 0.029,
     "radiusTop": 0.0315,
+    "radiusMid": 0.032,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "nordic_tumbler"
   },
@@ -320,6 +390,8 @@
     "liquidTop": 0.1472,
     "radiusBottom": 0.0236,
     "radiusTop": 0.0278,
+    "radiusMid": 0.0244,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "highball_sparkle"
   },
@@ -329,6 +401,8 @@
     "liquidTop": 0.0757,
     "radiusBottom": 0.0196,
     "radiusTop": 0.0293,
+    "radiusMid": 0.0268,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "demitasse"
   },
@@ -338,6 +412,8 @@
     "liquidTop": 0.0739,
     "radiusBottom": 0.0193,
     "radiusTop": 0.0237,
+    "radiusMid": 0.0222,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "ristretto_stone"
   },
@@ -347,6 +423,8 @@
     "liquidTop": 0.0831,
     "radiusBottom": 0.0223,
     "radiusTop": 0.0323,
+    "radiusMid": 0.0276,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "fluted_cortado"
   },
@@ -356,6 +434,8 @@
     "liquidTop": 0.0813,
     "radiusBottom": 0.025,
     "radiusTop": 0.0425,
+    "radiusMid": 0.038,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "flat_white_wide"
   },
@@ -365,6 +445,8 @@
     "liquidTop": 0.099,
     "radiusBottom": 0.0264,
     "radiusTop": 0.0363,
+    "radiusMid": 0.0339,
+    "styleCurve": "cup",
     "isGlass": false,
     "archetype": "velvet_latte_mug"
   },
@@ -374,6 +456,8 @@
     "liquidTop": 0.0885,
     "radiusBottom": 0.0237,
     "radiusTop": 0.0427,
+    "radiusMid": 0.0381,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "cappuccino_tulip"
   },
@@ -383,6 +467,8 @@
     "liquidTop": 0.1209,
     "radiusBottom": 0.0242,
     "radiusTop": 0.0354,
+    "radiusMid": 0.031,
+    "styleCurve": "tumbler",
     "isGlass": true,
     "archetype": "double_wall_glass"
   },
@@ -392,6 +478,8 @@
     "liquidTop": 0.146,
     "radiusBottom": 0.0254,
     "radiusTop": 0.0386,
+    "radiusMid": 0.0318,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "tall_macchiato"
   },
@@ -401,6 +489,8 @@
     "liquidTop": 0.0705,
     "radiusBottom": 0.018,
     "radiusTop": 0.0305,
+    "radiusMid": 0.025,
+    "styleCurve": "tulip",
     "isGlass": false,
     "archetype": "finjan_qahwa"
   },
@@ -410,6 +500,8 @@
     "liquidTop": 0.0795,
     "radiusBottom": 0.0282,
     "radiusTop": 0.0486,
+    "radiusMid": 0.0462,
+    "styleCurve": "bowl",
     "isGlass": false,
     "archetype": "chawan_matcha"
   },
@@ -419,6 +511,8 @@
     "liquidTop": 0.1529,
     "radiusBottom": 0.0278,
     "radiusTop": 0.0355,
+    "radiusMid": 0.0298,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "iced_matcha_tall"
   },
@@ -428,6 +522,8 @@
     "liquidTop": 0.1495,
     "radiusBottom": 0.0272,
     "radiusTop": 0.0325,
+    "radiusMid": 0.0291,
+    "styleCurve": "tall",
     "isGlass": true,
     "archetype": "ribbed_iced"
   },
@@ -437,6 +533,8 @@
     "liquidTop": 0.1058,
     "radiusBottom": 0.0227,
     "radiusTop": 0.0301,
+    "radiusMid": 0.0181,
+    "styleCurve": "hourglass",
     "isGlass": true,
     "archetype": "turkish_tulip"
   },
@@ -446,6 +544,8 @@
     "liquidTop": 0.1123,
     "radiusBottom": 0.026,
     "radiusTop": 0.0455,
+    "radiusMid": 0.01,
+    "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"
   },
@@ -455,6 +555,8 @@
     "liquidTop": 0.133,
     "radiusBottom": 0.0388,
     "radiusTop": 0.0238,
+    "radiusMid": 0.0387,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "kyoto_decanter"
   },
@@ -464,6 +566,8 @@
     "liquidTop": 0.1273,
     "radiusBottom": 0.0441,
     "radiusTop": 0.0298,
+    "radiusMid": 0.038,
+    "styleCurve": "carafe",
     "isGlass": true,
     "archetype": "v60_server"
   }

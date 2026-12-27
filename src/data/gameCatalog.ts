@@ -521,10 +521,34 @@ const RAW_DRINKS: Array<Omit<DrinkRecipe, 'index' | 'vesselId' | 'iconPath'>> = 
   },
 ];
 
+function pickAuthenticVesselId(d: Omit<DrinkRecipe, 'index' | 'vesselId' | 'iconPath'>, i: number): string {
+  const idLower = d.id.toLowerCase();
+  // Guaranteed transparent borosilicate glass for EVERY iced beverage so crystal ice & layers gleam cleanly!
+  if (d.isIced) {
+    if (idLower.includes('affogato')) return ['vessel_14', 'vessel_32', 'vessel_50'][i % 3];
+    if (d.category === 'matcha_tea') return ['vessel_11', 'vessel_29', 'vessel_47', 'vessel_12'][i % 4];
+    if (d.category === 'cold_brew') return ['vessel_15', 'vessel_33', 'vessel_18', 'vessel_36', 'vessel_30'][i % 5];
+    return ['vessel_07', 'vessel_08', 'vessel_12', 'vessel_25', 'vessel_26', 'vessel_43', 'vessel_44', 'vessel_48'][i % 8];
+  }
+  // Authentic cultural vessels for hot specialty brews
+  if (idLower.includes('qahwa')) return ['vessel_09', 'vessel_27', 'vessel_45'][i % 3];
+  if (idLower.includes('matcha')) return ['vessel_10', 'vessel_28', 'vessel_46'][i % 3];
+  if (d.category === 'matcha_tea' || d.category === 'arabic_spiced') return ['vessel_13', 'vessel_31', 'vessel_49', 'vessel_17', 'vessel_35'][i % 5];
+  if (d.category === 'cold_brew') return ['vessel_16', 'vessel_34', 'vessel_52'][i % 3];
+  // Espresso & Hot Lattes (demitasse, ristretto stoneware, fluted cortado, flat white, tulip cappuccino, double-wall glass)
+  if (i === 0) return 'vessel_01';
+  if (i === 1) return 'vessel_02';
+  if (i === 2) return 'vessel_05';
+  if (i === 3) return 'vessel_03';
+  if (i === 4) return 'vessel_04';
+  if (i === 5) return 'vessel_07';
+  return ['vessel_04', 'vessel_05', 'vessel_06', 'vessel_07', 'vessel_22', 'vessel_23', 'vessel_24', 'vessel_40', 'vessel_41', 'vessel_42'][i % 10];
+}
+
 export const DRINKS_CATALOG: DrinkRecipe[] = RAW_DRINKS.map((d, i) => ({
   ...d,
   index: i + 1,
-  vesselId: `vessel_${String(i + 1).padStart(2, '0')}`,
+  vesselId: pickAuthenticVesselId(d, i),
   iconPath: `./assets/icons/drink_${String(i + 1).padStart(2, '0')}.png`,
 }));
 

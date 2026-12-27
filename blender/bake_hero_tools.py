@@ -166,6 +166,7 @@ def main():
     all_objs = []
 
     # 1. SCULPTED BARISTA MILK STEAMING PITCHER (Tool_MilkPitcher)
+    # Zero z-fighting: MP_BrassBand wraps cleanly OUTSIDE MP_Body (3.2mm proud!) with beveled collar!
     mp = bpy.data.objects.new("Tool_MilkPitcher", None)
     bpy.context.collection.objects.link(mp)
     all_objs.append(mp)
@@ -175,7 +176,10 @@ def main():
         (0.037, 0.070), (0.041, 0.012), (0.001, 0.010),
     ]
     all_objs.append(add_lathe("MP_Body", pitcher_prof, (0, 0, -0.055), mats["ceramic"], segs=44, spout_pull=0.016, parent=mp))
-    all_objs.append(add_cyl("MP_BrassBand", 0.041, 0.040, 0.012, (0, 0, 0.018), mats["brass"], segs=40, parent=mp))
+    band_prof = [
+        (0.0425, 0.011), (0.0442, 0.0125), (0.0432, 0.0235), (0.0415, 0.025), (0.0412, 0.011),
+    ]
+    all_objs.append(add_lathe("MP_BrassBand", band_prof, (0, 0, 0), mats["brass"], segs=44, parent=mp))
     all_objs.append(add_tube_curve("MP_Handle", [
         ((0.035, 0, 0.046), 0.0042),
         ((0.068, 0, 0.048), 0.0046),
@@ -250,35 +254,38 @@ def main():
     all_objs.append(add_lathe("SS_BrassCap", cap_p, (0, 0, 0), mats["brass"], segs=32, parent=ss))
 
     # 6. MINIMALIST BRUSHED-BRASS ANALOG CAFE WALL CLOCK (Tool_WallClock)
+    # Hollow lathed outer brass bezel ring with recessed cream dial -> ZERO z-fighting!
     wc = bpy.data.objects.new("Tool_WallClock", None)
     bpy.context.collection.objects.link(wc)
     all_objs.append(wc)
-    # Clock faces +Y in Blender -> faces -Z? Wait: Blender -Y faces Three.js +Z (toward camera!)
-    all_objs.append(add_cyl("WC_Bezel", 0.155, 0.155, 0.036, (0, 0, 0), mats["brass"], segs=48, rot=(math.radians(90), 0, 0), parent=wc))
-    all_objs.append(add_cyl("WC_Face", 0.138, 0.138, 0.008, (0, -0.017, 0), mats["dial"], segs=48, rot=(math.radians(90), 0, 0), parent=wc))
-    # 12 minimalist brushed-brass hour markers
+    bezel_p = [(0.138, 0.0), (0.156, 0.0), (0.156, 0.038), (0.141, 0.038), (0.138, 0.012)]
+    wc_bezel = add_lathe("WC_Bezel", bezel_p, (0, 0.018, 0), mats["brass"], segs=48, parent=wc)
+    wc_bezel.rotation_euler = (math.radians(90), 0, 0)
+    all_objs.append(wc_bezel)
+    all_objs.append(add_cyl("WC_Face", 0.140, 0.140, 0.008, (0, 0.004, 0), mats["dial"], segs=48, rot=(math.radians(90), 0, 0), parent=wc))
+    # 12 minimalist brushed-brass hour markers (proud of dial at y = -0.005 -> clear 5mm in front of dial face!)
     for h in range(12):
         ang = h * (math.pi / 6.0)
         is_card = h % 3 == 0
         mlen = 0.024 if is_card else 0.013
         mw = 0.006 if is_card else 0.0035
         r_m = 0.112
-        all_objs.append(add_box(f"WC_Tick_{h}", (mw, 0.005, mlen), (r_m * math.sin(ang), -0.022, r_m * math.cos(ang)), mats["brass"], rot=(0, ang, 0), parent=wc))
-    # Hour Hand Pivot
+        all_objs.append(add_box(f"WC_Tick_{h}", (mw, 0.004, mlen), (r_m * math.sin(ang), -0.005, r_m * math.cos(ang)), mats["brass"], rot=(0, ang, 0), parent=wc))
+    # Hour Hand Pivot (clear at -0.011)
     hp = bpy.data.objects.new("ClockHourPivot", None)
-    hp.location = (0, -0.026, 0)
+    hp.location = (0, -0.011, 0)
     hp.parent = wc
     bpy.context.collection.objects.link(hp)
     all_objs.append(hp)
-    all_objs.append(add_box("WC_HourHand", (0.009, 0.004, 0.072), (0, 0, 0.028), mats["dark"], parent=hp))
-    # Minute Hand Pivot
+    all_objs.append(add_box("WC_HourHand", (0.009, 0.0035, 0.072), (0, 0, 0.028), mats["dark"], parent=hp))
+    # Minute Hand Pivot (clear at -0.016)
     mpiv = bpy.data.objects.new("ClockMinutePivot", None)
-    mpiv.location = (0, -0.030, 0)
+    mpiv.location = (0, -0.016, 0)
     mpiv.parent = wc
     bpy.context.collection.objects.link(mpiv)
     all_objs.append(mpiv)
-    all_objs.append(add_box("WC_MinHand", (0.006, 0.004, 0.104), (0, 0, 0.044), mats["dark"], parent=mpiv))
-    all_objs.append(add_cyl("WC_CenterPin", 0.010, 0.010, 0.012, (0, -0.031, 0), mats["brass"], segs=20, rot=(math.radians(90), 0, 0), parent=wc))
+    all_objs.append(add_box("WC_MinHand", (0.006, 0.0035, 0.104), (0, 0, 0.044), mats["dark"], parent=mpiv))
+    all_objs.append(add_cyl("WC_CenterPin", 0.010, 0.010, 0.012, (0, -0.017, 0), mats["brass"], segs=20, rot=(math.radians(90), 0, 0), parent=wc))
 
     # Smart UV Project cleanly for our PBR procedural maps
     bpy.ops.object.select_all(action='DESELECT')
