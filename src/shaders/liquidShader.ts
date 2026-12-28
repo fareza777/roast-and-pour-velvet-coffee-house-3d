@@ -255,12 +255,18 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         float prog = max(uLatteArtProgress, uSwirl * 0.62);
         vec3 topCol = cremaCanvas;
 
+        // Lively double concentric pour-impact ripples + creamy splash crown on ALL drink styles during pouring!
+        float rip1 = smoothstep(0.14, 0.025, abs(rNorm - fract(uTime * 2.1) * 0.82));
+        float rip2 = smoothstep(0.12, 0.025, abs(rNorm - fract(uTime * 2.1 + 0.5) * 0.82)) * 0.65;
+        float pourSplashCore = smoothstep(0.24, 0.03, rNorm) * (0.45 + 0.25 * sin(uTime * 16.0));
+        float impactWaves = clamp((rip1 + rip2) * 0.55 + pourSplashCore * 0.52, 0.0, 1.0) * uPouring;
+
         if (uArtStyle > 2.5 && uArtStyle < 3.5) {
-          // Authentic Arabic Qahwa / Cold Brew: warm golden-amber cardamom oil halo (NO white milk ring!)
+          // Authentic Arabic Qahwa / Cold Brew: warm golden-amber cardamom oil halo + golden concentric pour ripples!
           float goldenHalo = smoothstep(0.18, 0.76, rNorm) * (1.0 - smoothstep(0.76, 0.97, rNorm)) * prog;
           float spiceSwirl = fbm(p * 7.5 + vec2(uTime * 0.12, -uTime * 0.08));
-          vec3 qahwaGlow = mix(uMidColor * 1.08, uFoamColor * 0.95, 0.45 + spiceSwirl * 0.35);
-          topCol = mix(cremaCanvas * 1.08, qahwaGlow, clamp(goldenHalo * 0.78, 0.0, 0.85));
+          vec3 qahwaGlow = mix(uMidColor * 1.12, uFoamColor * 0.98, 0.45 + spiceSwirl * 0.35);
+          topCol = mix(cremaCanvas * 1.08, qahwaGlow, clamp(goldenHalo * 0.78 + impactWaves * 0.72, 0.0, 0.92));
         } else {
           float artMask = 0.0;
           if (uArtStyle < 0.5) {
@@ -272,15 +278,14 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
           } else {
             artMask = swirlLeafMask(p, prog, uWiggleAmount);
           }
-          float impactRing = smoothstep(0.15, 0.03, abs(rNorm - fract(uTime * 1.9) * 0.62)) * uPouring * 0.40;
-          vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.988, 0.96), 0.62);
+          vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.988, 0.96), 0.65);
           // Screen-space derivative anti-aliasing (fwidth) for butter-smooth razor-crisp Latte Art edges!
           float aa = clamp(fwidth(artMask) * 1.45, 0.022, 0.16);
           float artBlend = smoothstep(0.28 - aa, 0.28 + aa, artMask);
-          topCol = mix(cremaCanvas, foamInk, clamp(artBlend * 0.98 + impactRing, 0.0, 1.0));
+          topCol = mix(cremaCanvas, foamInk, clamp(artBlend * 0.98 + impactWaves * 0.58, 0.0, 1.0));
         }
 
-        float wetRimGlint = smoothstep(0.86, 0.99, rNorm) * 0.18;
+        float wetRimGlint = smoothstep(0.86, 0.98, rNorm) * 0.22;
         topCol += vec3(1.0, 0.96, 0.88) * wetRimGlint;
 
         if (uGarnishAmount > 0.01 && vIsTop > 0.1) {

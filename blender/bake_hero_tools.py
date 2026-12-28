@@ -165,28 +165,27 @@ def main():
 
     all_objs = []
 
-    # 1. SCULPTED BARISTA MILK STEAMING PITCHER (Tool_MilkPitcher)
-    # Zero z-fighting: MP_BrassBand wraps cleanly OUTSIDE MP_Body (3.2mm proud!) with beveled collar!
+    # 1. SCULPTED BARISTA MILK STEAMING PITCHER (Tool_MilkPitcher — 64-seg silky lathe + beveled pouring lip!)
     mp = bpy.data.objects.new("Tool_MilkPitcher", None)
     bpy.context.collection.objects.link(mp)
     all_objs.append(mp)
     pitcher_prof = [
-        (0.044, 0.0), (0.047, 0.008), (0.045, 0.035), (0.040, 0.075),
-        (0.036, 0.106), (0.038, 0.114), (0.035, 0.114), (0.033, 0.102),
-        (0.037, 0.070), (0.041, 0.012), (0.001, 0.010),
+        (0.043, 0.000), (0.047, 0.007), (0.045, 0.036), (0.040, 0.075),
+        (0.036, 0.105), (0.038, 0.112), (0.037, 0.115), (0.035, 0.115),
+        (0.033, 0.111), (0.033, 0.100), (0.037, 0.068), (0.041, 0.012), (0.001, 0.010),
     ]
-    all_objs.append(add_lathe("MP_Body", pitcher_prof, (0, 0, -0.055), mats["ceramic"], segs=44, spout_pull=0.016, parent=mp))
+    all_objs.append(add_lathe("MP_Body", pitcher_prof, (0, 0, -0.055), mats["ceramic"], segs=64, spout_pull=0.017, parent=mp))
     band_prof = [
-        (0.0425, 0.011), (0.0442, 0.0125), (0.0432, 0.0235), (0.0415, 0.025), (0.0412, 0.011),
+        (0.0425, 0.011), (0.0446, 0.0125), (0.0435, 0.0235), (0.0415, 0.025), (0.0412, 0.011),
     ]
-    all_objs.append(add_lathe("MP_BrassBand", band_prof, (0, 0, 0), mats["brass"], segs=44, parent=mp))
+    all_objs.append(add_lathe("MP_BrassBand", band_prof, (0, 0, 0), mats["brass"], segs=64, parent=mp))
     all_objs.append(add_tube_curve("MP_Handle", [
         ((0.035, 0, 0.046), 0.0042),
         ((0.068, 0, 0.048), 0.0046),
         ((0.076, 0, 0.010), 0.0046),
         ((0.064, 0, -0.032), 0.0044),
         ((0.043, 0, -0.036), 0.0042),
-    ], mats["brass"], parent=mp))
+    ], mats["brass"], res_u=24, parent=mp))
 
     # 2. HIGH-POLY SCULPTED ARTISANAL BRASS ARABIC DALLAH (Tool_ArabicDallah — 64-seg silky lathe + decorative rings!)
     ad = bpy.data.objects.new("Tool_ArabicDallah", None)
@@ -240,37 +239,36 @@ def main():
             ((ca * (r_out * 0.72), sa * (r_out * 0.72), -0.032), 0.0007),
         ], mats["bamboo"], res_u=8, parent=bc))
 
-    # 4. CALIBRATED WALNUT & BRUSHED-BRASS TAMPER (Tool_BrassTamper)
+    # 4. CALIBRATED WALNUT & BRUSHED-BRASS TAMPER (Tool_BrassTamper — 56-seg smooth lathe + brass collar!)
     bt = bpy.data.objects.new("Tool_BrassTamper", None)
     bpy.context.collection.objects.link(bt)
     all_objs.append(bt)
     tamp_base_p = [(0.040, 0.0), (0.040, 0.014), (0.036, 0.018), (0.020, 0.028), (0.001, 0.028)]
-    all_objs.append(add_lathe("BT_SteelBase", tamp_base_p, (0, 0, 0), mats["chrome"], segs=40, parent=bt))
-    tamp_collar_p = [(0.022, 0.026), (0.026, 0.034), (0.019, 0.044), (0.001, 0.044)]
-    all_objs.append(add_lathe("BT_BrassCollar", tamp_collar_p, (0, 0, 0), mats["brass"], segs=36, parent=bt))
+    all_objs.append(add_lathe("BT_SteelBase", tamp_base_p, (0, 0, 0), mats["chrome"], segs=56, parent=bt))
+    tamp_collar_p = [(0.022, 0.026), (0.027, 0.034), (0.019, 0.044), (0.001, 0.044)]
+    all_objs.append(add_lathe("BT_BrassCollar", tamp_collar_p, (0, 0, 0), mats["brass"], segs=56, parent=bt))
     tamp_grip_p = [(0.017, 0.042), (0.015, 0.056), (0.024, 0.088), (0.026, 0.104), (0.018, 0.114), (0.001, 0.118)]
-    all_objs.append(add_lathe("BT_WalnutGrip", tamp_grip_p, (0, 0, 0), mats["walnut"], segs=36, parent=bt))
-    all_objs.append(add_cyl("BT_TopMedallion", 0.014, 0.014, 0.004, (0, 0, 0.117), mats["brass"], segs=24, parent=bt))
+    all_objs.append(add_lathe("BT_WalnutGrip", tamp_grip_p, (0, 0, 0), mats["walnut"], segs=56, parent=bt))
+    all_objs.append(add_cyl("BT_TopMedallion", 0.014, 0.014, 0.004, (0, 0, 0.117), mats["brass"], segs=36, parent=bt))
 
     # 5. FACETED GLASS & PERFORATED BRASS SPICE SHAKER (Tool_SpiceShaker)
     ss = bpy.data.objects.new("Tool_SpiceShaker", None)
     bpy.context.collection.objects.link(ss)
     all_objs.append(ss)
     shaker_p = [(0.022, -0.038), (0.025, -0.026), (0.024, 0.022), (0.020, 0.032), (0.001, 0.032)]
-    all_objs.append(add_lathe("SS_Body", shaker_p, (0, 0, 0), mats["glass"], segs=12, parent=ss))
+    all_objs.append(add_lathe("SS_Body", shaker_p, (0, 0, 0), mats["glass"], segs=16, parent=ss))
     cap_p = [(0.023, 0.026), (0.024, 0.042), (0.022, 0.052), (0.014, 0.059), (0.001, 0.062)]
-    all_objs.append(add_lathe("SS_BrassCap", cap_p, (0, 0, 0), mats["brass"], segs=32, parent=ss))
+    all_objs.append(add_lathe("SS_BrassCap", cap_p, (0, 0, 0), mats["brass"], segs=48, parent=ss))
 
-    # 6. MINIMALIST BRUSHED-BRASS ANALOG CAFE WALL CLOCK (Tool_WallClock)
-    # Hollow lathed outer brass bezel ring with recessed cream dial -> ZERO z-fighting!
+    # 6. MINIMALIST BRUSHED-BRASS ANALOG CAFE WALL CLOCK (Tool_WallClock — 64-seg bezel!)
     wc = bpy.data.objects.new("Tool_WallClock", None)
     bpy.context.collection.objects.link(wc)
     all_objs.append(wc)
     bezel_p = [(0.138, 0.0), (0.156, 0.0), (0.156, 0.038), (0.141, 0.038), (0.138, 0.012)]
-    wc_bezel = add_lathe("WC_Bezel", bezel_p, (0, 0.018, 0), mats["brass"], segs=48, parent=wc)
+    wc_bezel = add_lathe("WC_Bezel", bezel_p, (0, 0.018, 0), mats["brass"], segs=64, parent=wc)
     wc_bezel.rotation_euler = (math.radians(90), 0, 0)
     all_objs.append(wc_bezel)
-    all_objs.append(add_cyl("WC_Face", 0.140, 0.140, 0.008, (0, 0.004, 0), mats["dial"], segs=48, rot=(math.radians(90), 0, 0), parent=wc))
+    all_objs.append(add_cyl("WC_Face", 0.140, 0.140, 0.008, (0, 0.004, 0), mats["dial"], segs=64, rot=(math.radians(90), 0, 0), parent=wc))
     # 12 minimalist brushed-brass hour markers (proud of dial at y = -0.005 -> clear 5mm in front of dial face!)
     for h in range(12):
         ang = h * (math.pi / 6.0)
@@ -295,7 +293,7 @@ def main():
     all_objs.append(add_box("WC_MinHand", (0.006, 0.0035, 0.104), (0, 0, 0.044), mats["dark"], parent=mpiv))
     all_objs.append(add_cyl("WC_CenterPin", 0.010, 0.010, 0.012, (0, -0.017, 0), mats["brass"], segs=20, rot=(math.radians(90), 0, 0), parent=wc))
 
-    # 7. SCULPTED CERAMIC & BRUSHED-BRASS GOOSENECK KETTLE (Tool_GooseneckKettle)
+    # 7. SCULPTED CERAMIC & BRUSHED-BRASS GOOSENECK KETTLE (Tool_GooseneckKettle — 64-seg!)
     gk = bpy.data.objects.new("Tool_GooseneckKettle", None)
     bpy.context.collection.objects.link(gk)
     all_objs.append(gk)
@@ -303,24 +301,23 @@ def main():
         (0.048, 0.0), (0.052, 0.010), (0.047, 0.055), (0.040, 0.095),
         (0.041, 0.102), (0.036, 0.102), (0.001, 0.098),
     ]
-    all_objs.append(add_lathe("GK_HeroBody", kettle_prof, (0, 0, -0.050), mats["ceramic"], segs=40, parent=gk))
-    all_objs.append(add_cyl("GK_HeroLid", 0.040, 0.038, 0.009, (0, 0, 0.054), mats["brass"], segs=36, parent=gk))
-    all_objs.append(add_cyl("GK_HeroKnob", 0.010, 0.013, 0.016, (0, 0, 0.065), mats["walnut"], segs=24, parent=gk))
-    # Authentic S-curve swan-neck pouring spout extending toward -X (exact tip at (-0.112, 0, 0.056)!)
+    all_objs.append(add_lathe("GK_HeroBody", kettle_prof, (0, 0, -0.050), mats["ceramic"], segs=64, parent=gk))
+    all_objs.append(add_cyl("GK_HeroLid", 0.040, 0.038, 0.009, (0, 0, 0.054), mats["brass"], segs=56, parent=gk))
+    all_objs.append(add_cyl("GK_HeroKnob", 0.010, 0.013, 0.016, (0, 0, 0.065), mats["walnut"], segs=36, parent=gk))
     all_objs.append(add_tube_curve("GK_HeroSpout", [
         ((-0.044, 0, -0.032), 0.0072),
         ((-0.078, 0, -0.022), 0.0058),
         ((-0.088, 0, 0.022), 0.0046),
         ((-0.100, 0, 0.052), 0.0038),
         ((-0.112, 0, 0.056), 0.0030),
-    ], mats["brass"], res_u=18, parent=gk))
+    ], mats["brass"], res_u=28, parent=gk))
     all_objs.append(add_tube_curve("GK_HeroHandle", [
         ((0.038, 0, 0.040), 0.0048),
         ((0.076, 0, 0.044), 0.0052),
         ((0.082, 0, 0.002), 0.0052),
         ((0.068, 0, -0.036), 0.0048),
         ((0.048, 0, -0.038), 0.0045),
-    ], mats["walnut"], res_u=16, parent=gk))
+    ], mats["walnut"], res_u=24, parent=gk))
 
     # Smart UV Project cleanly for our PBR procedural maps
     bpy.ops.object.select_all(action='DESELECT')

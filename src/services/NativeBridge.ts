@@ -14,7 +14,7 @@ export const APP_META = {
   appName: 'Roast & Pour: Velvet Coffee House 3D',
   developer: 'F7 Developer',
   packageId: 'com.f7developer.velvetcoffeehouse',
-  version: '2.1.0',
+  version: '2.2.0',
   playStoreUrl: 'https://play.google.com/store/apps/details?id=com.f7developer.velvetcoffeehouse',
 };
 

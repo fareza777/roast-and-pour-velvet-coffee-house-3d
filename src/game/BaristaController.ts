@@ -809,7 +809,12 @@ export class BaristaController {
       HapticsService.success();
       this.cb.onCallout('perfect_pour');
       if (this.hitArtisanRosetta) {
-        this.cb.onStatusToast('Artisan Botanical Rosetta Wiggle! +10% Craft Bonus');
+        const pName = this.save.data.selectedLattePattern === 'tulip'
+          ? 'Tulip'
+          : this.save.data.selectedLattePattern === 'swirl_leaf'
+            ? 'Swirl Leaf'
+            : 'Rosetta';
+        this.cb.onStatusToast(`Artisan Botanical ${pName} Wiggle! +10% Craft Bonus`);
       }
     } else {
       HapticsService.medium();

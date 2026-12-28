@@ -243,16 +243,66 @@ def add_cyl(name, radius, depth, loc, mat, segs=32, bevel=0.003, rot=(0, 0, 0), 
     return obj
 
 
-def add_lathe(name, profile_rz, loc, mat, segs=36, flutes=0, flute_amp=0.0, parent=None):
+def smooth_profile_catmull(pts, subdiv=3):
+    """Smoothly interpolates a 2D (r, z) pottery profile using Catmull-Rom splines (zero polygonal kinks!)."""
+    if len(pts) < 3 or subdiv <= 1:
+        return list(pts)
+    out = []
+    n = len(pts)
+    for i in range(n - 1):
+        p0 = pts[max(0, i - 1)]
+        p1 = pts[i]
+        p2 = pts[i + 1]
+        p3 = pts[min(n - 1, i + 2)]
+        for s in range(subdiv):
+            t = s / float(subdiv)
+            t2, t3 = t * t, t * t * t
+            r = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
+            z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+            out.append((max(0.001, r), z))
+    out.append(pts[-1])
+    return out
+
+
+def eval_profile_radius(profile_rz, z_target):
+    """Linearly interpolates exact outer wall radius r(z) so handles weld cleanly without floating or poking inside!"""
+    for i in range(len(profile_rz) - 1):
+        r0, z0 = profile_rz[i]
+        r1, z1 = profile_rz[i + 1]
+        if (z0 <= z_target <= z1) or (z1 <= z_target <= z0):
+            span = (z1 - z0) if abs(z1 - z0) > 1e-6 else 1e-6
+            t = max(0.0, min(1.0, (z_target - z0) / span))
+            return r0 + (r1 - r0) * t
+    return profile_rz[len(profile_rz) // 2][0]
+
+
+def add_lathe(name, profile_rz, loc, mat, segs=48, flutes=0, flute_amp=0.0, outer_end_idx=None, flute_z_range=None, parent=None):
+    """
+    Precision pottery/glassware lathe builder:
+    - Smooth belly-only fluting (fades smoothly to 0 before base & below lip so EVERY drinking rim is perfectly round!)
+    - Auto-smooth normals with zero dark pinching across curved lips & foot rings.
+    """
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     rings = []
     actual_segs = max(segs, flutes * 6) if flutes > 0 else segs
-    for (r, z) in profile_rz:
+    max_outer = outer_end_idx if outer_end_idx is not None else len(profile_rz)
+    z_fmin, z_fmax = flute_z_range if flute_z_range else (0.0, 99.0)
+
+    def smoothstep(e0, e1, x):
+        t = max(0.0, min(1.0, (x - e0) / max(1e-6, e1 - e0)))
+        return t * t * (3.0 - 2.0 * t)
+
+    for r_i, (r, z) in enumerate(profile_rz):
         ring = []
+        flute_env = 0.0
+        if flutes > 0 and r > 0.004 and r_i < max_outer:
+            fade_in = smoothstep(z_fmin, z_fmin + 0.012, z)
+            fade_out = 1.0 - smoothstep(z_fmax - 0.014, z_fmax, z)
+            flute_env = flute_amp * fade_in * fade_out
         for i in range(actual_segs):
             ang = (2.0 * math.pi * i) / actual_segs
-            rr = r * (1.0 + flute_amp * math.sin(flutes * ang)) if (flutes > 0 and r > 0.003) else r
+            rr = r * (1.0 + flute_env * math.sin(flutes * ang)) if flute_env > 1e-5 else r
             v = bm.verts.new((rr * math.cos(ang), rr * math.sin(ang), z))
             ring.append(v)
         rings.append(ring)
@@ -436,41 +486,50 @@ def build_espresso_machine(mats):
     # Thick architectural matte-walnut side cheeks wrapping cleanly around left & right
     objs.append(add_box("EM_SideL", (0.044, 0.455, 0.425), (-0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
     objs.append(add_box("EM_SideR", (0.044, 0.455, 0.425), (0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
-    # Flat satin-brass top cup warmer deck + refined brushed-brass cup rail (matching splash art!)
+    # Flat satin-brass top cup warmer deck + machined brass ventilation louvers + 4-sided rail
     objs.append(add_box("EM_TopDeck", (0.69, 0.45, 0.016), (0, 0.035, 0.516), mats["brass"], bevel=0.004, parent=root))
+    for vi in range(7):
+        vx = -0.21 + vi * 0.07
+        objs.append(add_box(f"EM_VentSlot_{vi}", (0.045, 0.14, 0.003), (vx, 0.06, 0.5245), mats["dark_steel"], bevel=0.0008, parent=root))
     for x in (-0.31, 0.31):
-        objs.append(add_cyl(f"EM_RailPost_{x}", 0.0065, 0.058, (x, -0.14, 0.550), mats["brass"], segs=16, bevel=0.001, parent=root))
-        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.0065, 0.058, (x, 0.21, 0.550), mats["brass"], segs=16, bevel=0.001, parent=root))
-    objs.append(add_cyl("EM_RailFront", 0.0055, 0.63, (0, -0.14, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailBack", 0.0055, 0.63, (0, 0.21, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailSideL", 0.0055, 0.36, (-0.31, 0.035, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
-    objs.append(add_cyl("EM_RailSideR", 0.0055, 0.36, (0.31, 0.035, 0.576), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"EM_RailPost_{x}", 0.0065, 0.058, (x, -0.14, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.0065, 0.058, (x, 0.21, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
+    objs.append(add_cyl("EM_RailFront", 0.0055, 0.63, (0, -0.14, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailBack", 0.0055, 0.63, (0, 0.21, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailSideL", 0.0055, 0.36, (-0.31, 0.035, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+    objs.append(add_cyl("EM_RailSideR", 0.0055, 0.36, (0.31, 0.035, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
 
-    # Matte black rubber feet + sleek chamfered satin-brass drip tray housing
+    # Matte black rubber feet + sleek chamfered satin-brass drip tray housing + recessed emblem plaque
     for fx in (-0.30, 0.30):
         for fy in (-0.28, 0.20):
-            objs.append(add_cyl(f"EM_Foot_{fx}_{fy}", 0.022, 0.018, (fx, fy, 0.009), mats["dark_steel"], segs=18, bevel=0.002, parent=root))
+            objs.append(add_cyl(f"EM_Foot_{fx}_{fy}", 0.022, 0.018, (fx, fy, 0.009), mats["dark_steel"], segs=24, bevel=0.002, parent=root))
     objs.append(add_box("EM_Base", (0.71, 0.58, 0.072), (0, -0.04, 0.052), mats["brass"], bevel=0.008, parent=root))
+    objs.append(add_box("EM_EmblemPlate", (0.14, 0.008, 0.026), (0, -0.332, 0.052), mats["walnut"], bevel=0.002, parent=root))
+    objs.append(add_box("EM_EmblemTrim", (0.148, 0.005, 0.032), (0, -0.330, 0.052), mats["brass_warm"], bevel=0.0015, parent=root))
     objs.append(add_box("EM_DripTrayRecess", (0.64, 0.21, 0.016), (0, -0.22, 0.094), mats["dark_steel"], bevel=0.003, parent=root))
     objs.append(add_box("EM_DripTrayRim", (0.68, 0.24, 0.016), (0, -0.22, 0.096), mats["brass"], bevel=0.003, parent=root))
     for i in range(13):
         gx = -0.29 + i * 0.0483
-        objs.append(add_box(f"EM_Grille_{i}", (0.011, 0.19, 0.005), (gx, -0.22, 0.1075), mats["chrome"], bevel=0.001, parent=root))
+        objs.append(add_box(f"EM_Grille_{i}", (0.011, 0.19, 0.005), (gx, -0.22, 0.1075), mats["chrome"], bevel=0.0015, parent=root))
 
-    # Refined satin-brass & stainless group heads (cleanly BELOW the twin upper fascia gauges — ZERO overlap!)
+    # Refined satin-brass & stainless group heads with precision ribbed dispersion collars & bayonet ears!
     for idx, gx in enumerate((-0.17, 0.17)):
-        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.062, 0.022, (gx, -0.22, 0.410), mats["brass"], segs=36, bevel=0.003, parent=root))
-        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.054, 0.062, (gx, -0.22, 0.372), mats["brass_warm"], segs=36, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.062, 0.022, (gx, -0.22, 0.410), mats["brass"], segs=48, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.054, 0.062, (gx, -0.22, 0.372), mats["brass_warm"], segs=48, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupRing_{idx}", 0.057, 0.010, (gx, -0.22, 0.354), mats["chrome"], segs=48, bevel=0.002, parent=root))
         pf_root = bpy.data.objects.new(f"Portafilter_{idx}", None)
         pf_root.location = (gx, -0.22, 0.336)
         pf_root.parent = root
         bpy.context.collection.objects.link(pf_root)
         objs.append(pf_root)
-        objs.append(add_cyl(f"PF_Basket_{idx}", 0.048, 0.042, (0, 0, 0), mats["brass"], segs=32, bevel=0.003, parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.0075, 0.030, (-0.015, 0, -0.033), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(-16), 0), parent=pf_root))
-        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.0075, 0.030, (0.015, 0, -0.033), mats["chrome"], segs=14, bevel=0.001, rot=(0, math.radians(16), 0), parent=pf_root))
-        handle_prof = [(0.008, 0.0), (0.011, 0.04), (0.014, 0.11), (0.018, 0.17), (0.015, 0.19), (0.001, 0.194)]
-        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.048, 0.0), mats["walnut"], segs=24, parent=pf_root)
+        objs.append(add_cyl(f"PF_Basket_{idx}", 0.048, 0.042, (0, 0, 0), mats["brass"], segs=48, bevel=0.003, parent=pf_root))
+        objs.append(add_cyl(f"PF_Lip_{idx}", 0.050, 0.008, (0, 0, 0.020), mats["chrome"], segs=48, bevel=0.002, parent=pf_root))
+        for ear_x in (-0.052, 0.052):
+            objs.append(add_box(f"PF_Ear_{idx}_{ear_x}", (0.012, 0.016, 0.007), (ear_x, 0, 0.019), mats["chrome"], bevel=0.0015, parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutL_{idx}", 0.0075, 0.030, (-0.015, 0, -0.033), mats["chrome"], segs=20, bevel=0.001, rot=(0, math.radians(-16), 0), parent=pf_root))
+        objs.append(add_cyl(f"PF_SpoutR_{idx}", 0.0075, 0.030, (0.015, 0, -0.033), mats["chrome"], segs=20, bevel=0.001, rot=(0, math.radians(16), 0), parent=pf_root))
+        handle_prof = smooth_profile_catmull([(0.008, 0.0), (0.011, 0.04), (0.014, 0.11), (0.018, 0.17), (0.015, 0.19), (0.001, 0.194)], 3)
+        h_obj = add_lathe(f"PF_Handle_{idx}", handle_prof, (0, -0.048, 0.0), mats["walnut"], segs=36, parent=pf_root)
         h_obj.rotation_euler = (math.radians(96), 0, math.radians(14 if idx == 0 else -14))
         objs.append(h_obj)
 
@@ -521,10 +580,19 @@ def build_espresso_machine(mats):
         objs.append(add_cyl(f"SteamGrip_{side}", 0.0086, 0.034, (wand_x * 1.065, -0.258, 0.305), mats["dark_steel"], segs=16, bevel=0.002, rot=(math.radians(-20), 0, 0), parent=root))
         objs.append(add_cyl(f"SteamTip_{side}", 0.0075, 0.018, (wand_x * 1.02, -0.265, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
 
-    # 4 handmade matte-white ceramic mugs warming neatly atop the flat brass cup deck
+    # 4 smooth rounded-lip handmade matte-white ceramic mugs WITH sculpted handles atop the brass cup deck!
+    warm_cup_p = [
+        (0.022, 0.0), (0.026, 0.003), (0.030, 0.014), (0.035, 0.036), (0.036, 0.055),
+        (0.035, 0.059), (0.033, 0.060), (0.031, 0.059), (0.030, 0.054), (0.026, 0.016), (0.001, 0.012),
+    ]
     for i, cx in enumerate((-0.22, -0.11, 0.11, 0.22)):
-        cup_p = [(0.026, 0.0), (0.032, 0.02), (0.036, 0.056), (0.034, 0.059), (0.029, 0.059), (0.026, 0.015), (0.001, 0.012)]
-        objs.append(add_lathe(f"WarmCup_{i}", cup_p, (cx, 0.04, 0.524), mats["ceramic_white"], segs=28, parent=root))
+        objs.append(add_lathe(f"WarmCup_{i}", warm_cup_p, (cx, 0.04, 0.524), mats["ceramic_white"], segs=44, parent=root))
+        objs.append(add_handle_curve(
+            f"WarmCupHandle_{i}",
+            Vector((cx + 0.033, 0.04, 0.570)), Vector((cx + 0.054, 0.04, 0.572)),
+            Vector((cx + 0.052, 0.04, 0.542)), Vector((cx + 0.029, 0.04, 0.538)),
+            0.0038, mats["ceramic_white"], parent=root
+        ))
 
     return root, objs
 
@@ -533,16 +601,32 @@ def build_burr_grinder(mats):
     root = bpy.data.objects.new("BurrGrinderRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
-    objs.append(add_box("BG_Base", (0.20, 0.26, 0.045), (0, 0, 0.0225), mats["hinoki_dark"], bevel=0.008, parent=root))
-    objs.append(add_cyl("BG_Column", 0.072, 0.24, (0, 0.03, 0.16), mats["ceramic_white"], segs=56, bevel=0.006, parent=root))
-    objs.append(add_cyl("BG_BrassCollar", 0.078, 0.042, (0, 0.03, 0.285), mats["brass"], segs=56, bevel=0.003, parent=root))
-    objs.append(add_box("BG_Chute", (0.045, 0.09, 0.055), (0, -0.055, 0.23), mats["chrome"], bevel=0.005, rot=(math.radians(24), 0, 0), parent=root))
-    objs.append(add_box("BG_Fork", (0.075, 0.09, 0.012), (0, -0.08, 0.115), mats["brass"], bevel=0.003, parent=root))
-    hopper_p = [(0.042, 0.0), (0.046, 0.03), (0.086, 0.14), (0.092, 0.22), (0.088, 0.225), (0.084, 0.225), (0.080, 0.14), (0.038, 0.03)]
-    objs.append(add_lathe("BG_GlassHopper", hopper_p, (0, 0.03, 0.305), mats["glass_smoked"], segs=56, parent=root))
-    objs.append(add_cyl("BG_Lid", 0.095, 0.016, (0, 0.03, 0.532), mats["hinoki"], segs=56, bevel=0.004, parent=root))
-    objs.append(add_cyl("BG_LidKnob", 0.020, 0.022, (0, 0.03, 0.550), mats["brass"], segs=36, bevel=0.004, parent=root))
-    bean_heap_p = [(0.031, 0.0), (0.060, 0.092), (0.064, 0.135), (0.044, 0.156), (0.001, 0.164)]
+    # Matte black vibration-isolation feet + chamfered oiled wooden base + brass front inlay strip
+    for fx in (-0.075, 0.075):
+        for fy in (-0.095, 0.095):
+            objs.append(add_cyl(f"BG_Foot_{fx}_{fy}", 0.014, 0.008, (fx, fy, 0.004), mats["dark_steel"], segs=20, bevel=0.001, parent=root))
+    objs.append(add_box("BG_Base", (0.20, 0.26, 0.042), (0, 0, 0.026), mats["hinoki_dark"], bevel=0.008, parent=root))
+    objs.append(add_box("BG_BaseTrim", (0.196, 0.006, 0.008), (0, -0.130, 0.024), mats["brass"], bevel=0.0015, parent=root))
+    objs.append(add_cyl("BG_Column", 0.072, 0.24, (0, 0.03, 0.162), mats["ceramic_white"], segs=56, bevel=0.006, parent=root))
+    # Precision knurled grind-size adjustment dial ring + brass index pointer + side walnut toggle switch
+    objs.append(add_cyl("BG_BrassCollar", 0.078, 0.042, (0, 0.03, 0.286), mats["brass"], segs=56, bevel=0.003, parent=root))
+    dial_p = [(0.076, 0.0), (0.081, 0.004), (0.081, 0.014), (0.076, 0.018)]
+    objs.append(add_lathe("BG_GrindDial", dial_p, (0, 0.03, 0.292), mats["brass_warm"], segs=64, flutes=32, flute_amp=0.016, parent=root))
+    objs.append(add_box("BG_DialPointer", (0.008, 0.012, 0.014), (0, -0.046, 0.276), mats["dark_steel"], bevel=0.0015, parent=root))
+    objs.append(add_cyl("BG_PowerSwitch", 0.012, 0.016, (0.072, -0.01, 0.145), mats["walnut"], segs=20, bevel=0.002, rot=(0, math.radians(90), 0), parent=root))
+    # Anti-static angled stainless dosing funnel chute + rubber-cushioned portafilter fork
+    objs.append(add_box("BG_Chute", (0.046, 0.092, 0.056), (0, -0.055, 0.232), mats["chrome"], bevel=0.006, rot=(math.radians(24), 0, 0), parent=root))
+    objs.append(add_cyl("BG_ChuteNozzle", 0.016, 0.026, (0, -0.082, 0.205), mats["dark_steel"], segs=28, bevel=0.002, rot=(math.radians(20), 0, 0), parent=root))
+    objs.append(add_box("BG_Fork", (0.078, 0.092, 0.012), (0, -0.08, 0.115), mats["brass"], bevel=0.003, parent=root))
+    objs.append(add_box("BG_ForkPad", (0.068, 0.014, 0.016), (0, -0.040, 0.120), mats["dark_steel"], bevel=0.002, parent=root))
+    # Smooth 56-seg smoked borosilicate bean hopper with machined brass throat collar + recessed walnut lid
+    hopper_p = smooth_profile_catmull([(0.042, 0.0), (0.047, 0.03), (0.086, 0.14), (0.092, 0.22), (0.089, 0.225), (0.085, 0.225), (0.080, 0.14), (0.038, 0.03)], 2)
+    objs.append(add_lathe("BG_GlassHopper", hopper_p, (0, 0.03, 0.306), mats["glass_smoked"], segs=56, parent=root))
+    objs.append(add_cyl("BG_HopperThroat", 0.048, 0.018, (0, 0.03, 0.315), mats["brass"], segs=48, bevel=0.002, parent=root))
+    objs.append(add_cyl("BG_Lid", 0.096, 0.017, (0, 0.03, 0.533), mats["hinoki"], segs=56, bevel=0.004, parent=root))
+    objs.append(add_cyl("BG_LidRing", 0.088, 0.004, (0, 0.03, 0.542), mats["brass"], segs=56, bevel=0.001, parent=root))
+    objs.append(add_cyl("BG_LidKnob", 0.020, 0.022, (0, 0.03, 0.552), mats["brass"], segs=36, bevel=0.004, parent=root))
+    bean_heap_p = smooth_profile_catmull([(0.031, 0.0), (0.060, 0.092), (0.064, 0.135), (0.044, 0.156), (0.001, 0.164)], 2)
     objs.append(add_lathe("BG_BeanMass", bean_heap_p, (0, 0.03, 0.318), mats["coffee_bean"], segs=48, parent=root))
     return root, objs
 
@@ -551,18 +635,24 @@ def build_matcha_station(mats):
     root = bpy.data.objects.new("MatchaStationRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
-    objs.append(add_box("MS_Tray", (0.34, 0.24, 0.018), (0, 0, 0.009), mats["hinoki"], bevel=0.004, parent=root))
-    chawan_p = [(0.042, 0.0), (0.044, 0.012), (0.068, 0.026), (0.074, 0.065), (0.072, 0.088),
-                (0.066, 0.090), (0.064, 0.060), (0.054, 0.024), (0.001, 0.016)]
-    objs.append(add_lathe("MS_Chawan", chawan_p, (-0.06, 0.01, 0.018), mats["ceramic_stone"], segs=36, parent=root))
-    objs.append(add_cyl("MS_MatchaFoam", 0.060, 0.008, (-0.06, 0.01, 0.058), mats["matcha_powder"], segs=28, bevel=0.002, parent=root))
-    holder_p = [(0.024, 0.0), (0.032, 0.03), (0.022, 0.06), (0.014, 0.072), (0.001, 0.074)]
-    objs.append(add_lathe("MS_WhiskHolder", holder_p, (0.075, 0.04, 0.018), mats["ceramic_white"], segs=28, parent=root))
-    whisk_p = [(0.015, 0.0), (0.016, 0.042), (0.028, 0.078), (0.032, 0.105), (0.026, 0.122), (0.001, 0.125)]
-    objs.append(add_lathe("MS_BambooWhisk", whisk_p, (0.075, 0.04, 0.035), mats["bamboo"], segs=28, flutes=20, flute_amp=0.05, parent=root))
-    objs.append(add_cyl("MS_CaddyBody", 0.036, 0.078, (0.095, -0.055, 0.057), mats["ceramic_matcha"], segs=32, bevel=0.004, parent=root))
-    objs.append(add_cyl("MS_CaddyLid", 0.038, 0.016, (0.095, -0.055, 0.100), mats["brass"], segs=32, bevel=0.003, parent=root))
-    objs.append(add_box("MS_Scoop", (0.145, 0.012, 0.004), (-0.01, -0.082, 0.022), mats["bamboo"], bevel=0.001, rot=(0, 0, math.radians(-8)), parent=root))
+    objs.append(add_box("MS_Tray", (0.36, 0.25, 0.018), (0, 0, 0.009), mats["hinoki"], bevel=0.004, parent=root))
+    # Smooth hand-thrown artisanal Japanese Chawan with foot ring & rounded ceramic lip
+    chawan_p = smooth_profile_catmull([
+        (0.038, 0.0), (0.040, 0.010), (0.058, 0.022), (0.072, 0.050), (0.074, 0.076),
+        (0.073, 0.088), (0.070, 0.091), (0.066, 0.088), (0.064, 0.058), (0.050, 0.024), (0.001, 0.016)
+    ], 2)
+    objs.append(add_lathe("MS_Chawan", chawan_p, (-0.062, 0.01, 0.018), mats["ceramic_stone"], segs=56, parent=root))
+    objs.append(add_cyl("MS_MatchaFoam", 0.061, 0.008, (-0.062, 0.01, 0.058), mats["matcha_powder"], segs=40, bevel=0.003, parent=root))
+    # Ceramic Kusenaoshi whisk holder + sculpted bamboo chasen
+    holder_p = smooth_profile_catmull([(0.024, 0.0), (0.033, 0.028), (0.022, 0.058), (0.014, 0.072), (0.001, 0.074)], 2)
+    objs.append(add_lathe("MS_WhiskHolder", holder_p, (0.078, 0.042, 0.018), mats["ceramic_white"], segs=44, parent=root))
+    whisk_p = smooth_profile_catmull([(0.015, 0.0), (0.016, 0.042), (0.028, 0.078), (0.032, 0.105), (0.026, 0.122), (0.001, 0.125)], 2)
+    objs.append(add_lathe("MS_BambooWhisk", whisk_p, (0.078, 0.042, 0.035), mats["bamboo"], segs=48, flutes=24, flute_amp=0.042, flute_z_range=(0.042, 0.118), parent=root))
+    # Sculpted Kyoto Natsume ceremonial matcha caddy with recessed brass ring + curved bamboo chashaku scoop
+    caddy_p = smooth_profile_catmull([(0.030, 0.0), (0.037, 0.025), (0.038, 0.065), (0.035, 0.080), (0.001, 0.082)], 2)
+    objs.append(add_lathe("MS_CaddyBody", caddy_p, (0.098, -0.058, 0.018), mats["ceramic_matcha"], segs=44, parent=root))
+    objs.append(add_cyl("MS_CaddyLid", 0.037, 0.015, (0.098, -0.058, 0.102), mats["brass"], segs=44, bevel=0.003, parent=root))
+    objs.append(add_handle_curve("MS_Scoop", Vector((-0.07, -0.085, 0.022)), Vector((-0.01, -0.085, 0.024)), Vector((0.04, -0.085, 0.025)), Vector((0.068, -0.085, 0.035)), 0.0042, mats["bamboo"], parent=root))
     return root, objs
 
 
@@ -570,18 +660,29 @@ def build_gooseneck_kettle(mats):
     root = bpy.data.objects.new("GooseneckKettleRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
+    # Minimalist digital pour-over scale base + smooth 56-seg ceramic kettle + brass thermometer cap
     objs.append(add_box("GK_Base", (0.19, 0.19, 0.022), (0, 0, 0.011), mats["dark_steel"], bevel=0.005, parent=root))
-    kettle_p = [(0.068, 0.0), (0.072, 0.02), (0.062, 0.11), (0.054, 0.155), (0.056, 0.160), (0.048, 0.160), (0.001, 0.155)]
-    objs.append(add_lathe("GK_Body", kettle_p, (0, 0, 0.022), mats["ceramic_white"], segs=36, parent=root))
-    objs.append(add_cyl("GK_Lid", 0.052, 0.012, (0, 0, 0.184), mats["brass"], segs=32, bevel=0.003, parent=root))
-    objs.append(add_cyl("GK_Knob", 0.016, 0.022, (0, 0, 0.200), mats["walnut"], segs=24, bevel=0.005, parent=root))
-    objs.append(add_handle_curve("GK_Spout", Vector((0.062, 0, 0.045)), Vector((0.125, 0, 0.048)), Vector((0.115, 0, 0.165)), Vector((0.155, 0, 0.190)), 0.0075, mats["brass"], parent=root))
-    objs.append(add_handle_curve("GK_Handle", Vector((-0.055, 0, 0.150)), Vector((-0.125, 0, 0.155)), Vector((-0.130, 0, 0.055)), Vector((-0.068, 0, 0.045)), 0.011, mats["walnut"], parent=root))
-    carafe_p = [(0.050, 0.0), (0.062, 0.03), (0.056, 0.085), (0.044, 0.125), (0.046, 0.132), (0.042, 0.132), (0.052, 0.085), (0.056, 0.03), (0.001, 0.006)]
-    objs.append(add_lathe("GK_Carafe", carafe_p, (0.21, -0.02, 0.0), mats["glass_clear"], segs=32, parent=root))
-    dripper_p = [(0.022, 0.0), (0.062, 0.082), (0.060, 0.085), (0.056, 0.082), (0.018, 0.002)]
-    objs.append(add_lathe("GK_V60Dripper", dripper_p, (0.21, -0.02, 0.125), mats["glass_clear"], segs=32, flutes=12, flute_amp=0.03, parent=root))
-    objs.append(add_cyl("GK_DripperCollar", 0.054, 0.008, (0.21, -0.02, 0.126), mats["brass"], segs=32, bevel=0.001, parent=root))
+    objs.append(add_box("GK_BasePad", (0.16, 0.16, 0.004), (0, 0, 0.023), mats["brass_warm"], bevel=0.001, parent=root))
+    kettle_p = smooth_profile_catmull([(0.066, 0.0), (0.072, 0.018), (0.063, 0.105), (0.054, 0.155), (0.056, 0.160), (0.048, 0.160), (0.001, 0.155)], 2)
+    objs.append(add_lathe("GK_Body", kettle_p, (0, 0, 0.024), mats["ceramic_white"], segs=56, parent=root))
+    objs.append(add_cyl("GK_Lid", 0.052, 0.012, (0, 0, 0.186), mats["brass"], segs=48, bevel=0.003, parent=root))
+    objs.append(add_cyl("GK_Knob", 0.016, 0.022, (0, 0, 0.202), mats["walnut"], segs=32, bevel=0.005, parent=root))
+    objs.append(add_handle_curve("GK_Spout", Vector((0.062, 0, 0.048)), Vector((0.125, 0, 0.050)), Vector((0.115, 0, 0.168)), Vector((0.156, 0, 0.192)), 0.0072, mats["brass"], parent=root))
+    objs.append(add_handle_curve("GK_Handle", Vector((-0.055, 0, 0.152)), Vector((-0.125, 0, 0.157)), Vector((-0.130, 0, 0.058)), Vector((-0.068, 0, 0.048)), 0.0105, mats["walnut"], parent=root))
+    # Hero V60 Borosilicate Pour-Over Server WITH glass handle, brewed amber coffee, paper filter & bloom bed (matching splash art!)
+    objs.append(add_box("GK_ScalePad", (0.145, 0.145, 0.012), (0.21, -0.02, 0.006), mats["dark_steel"], bevel=0.003, parent=root))
+    carafe_p = smooth_profile_catmull([(0.050, 0.0), (0.064, 0.032), (0.058, 0.082), (0.044, 0.122), (0.046, 0.130), (0.043, 0.132), (0.041, 0.122), (0.053, 0.080), (0.058, 0.032), (0.001, 0.008)], 2)
+    objs.append(add_lathe("GK_Carafe", carafe_p, (0.21, -0.02, 0.012), mats["glass_clear"], segs=56, parent=root))
+    objs.append(add_handle_curve("GK_CarafeHandle", Vector((0.252, -0.02, 0.120)), Vector((0.292, -0.02, 0.122)), Vector((0.295, -0.02, 0.055)), Vector((0.268, -0.02, 0.042)), 0.0052, mats["glass_clear"], parent=root))
+    brew_p = [(0.046, 0.0), (0.057, 0.022), (0.054, 0.056), (0.001, 0.057)]
+    objs.append(add_lathe("GK_BrewedCoffee", brew_p, (0.21, -0.02, 0.020), mats["coffee_bean"], segs=44, parent=root))
+    dripper_p = [(0.020, 0.0), (0.062, 0.082), (0.061, 0.086), (0.058, 0.086), (0.056, 0.082), (0.017, 0.002)]
+    objs.append(add_lathe("GK_V60Dripper", dripper_p, (0.21, -0.02, 0.138), mats["glass_clear"], segs=56, flutes=16, flute_amp=0.022, outer_end_idx=3, flute_z_range=(0.010, 0.074), parent=root))
+    filter_p = [(0.016, 0.004), (0.054, 0.078), (0.052, 0.079), (0.015, 0.006)]
+    objs.append(add_lathe("GK_PaperFilter", filter_p, (0.21, -0.02, 0.140), mats["linen"], segs=44, parent=root))
+    bloom_p = [(0.016, 0.0), (0.042, 0.048), (0.025, 0.054), (0.001, 0.055)]
+    objs.append(add_lathe("GK_BloomBed", bloom_p, (0.21, -0.02, 0.146), mats["coffee_bean"], segs=40, parent=root))
+    objs.append(add_cyl("GK_DripperCollar", 0.054, 0.008, (0.21, -0.02, 0.139), mats["brass"], segs=48, bevel=0.0015, parent=root))
     return root, objs
 
 
@@ -594,19 +695,20 @@ def build_cold_brew_tower(mats):
     objs.append(add_box("CB_TopRing", (0.20, 0.18, 0.016), (0, 0, 0.48), mats["walnut"], bevel=0.004, parent=root))
     for px in (-0.082, 0.082):
         for py in (-0.072, 0.072):
-            objs.append(add_cyl(f"CB_Rod_{px}_{py}", 0.0065, 0.52, (px, py, 0.27), mats["brass"], segs=16, bevel=0.001, parent=root))
-    top_p = [(0.014, 0.0), (0.045, 0.03), (0.068, 0.08), (0.062, 0.14), (0.038, 0.18), (0.042, 0.19), (0.036, 0.19)]
-    objs.append(add_lathe("CB_TopVessel", top_p, (0, 0, 0.44), mats["glass_clear"], segs=32, parent=root))
-    objs.append(add_cyl("CB_Valve", 0.014, 0.045, (0, 0, 0.42), mats["brass"], segs=20, parent=root))
-    objs.append(add_cyl("CB_ValvePin", 0.004, 0.045, (0.018, 0, 0.42), mats["brass"], segs=12, bevel=0.0, rot=(0, math.radians(90), 0), parent=root))
-    mid_p = [(0.016, 0.0), (0.046, 0.04), (0.052, 0.11), (0.048, 0.15), (0.044, 0.15), (0.042, 0.04)]
-    objs.append(add_lathe("CB_GroundsChamber", mid_p, (0, 0, 0.25), mats["glass_clear"], segs=32, parent=root))
-    objs.append(add_cyl("CB_Grounds", 0.041, 0.075, (0, 0, 0.31), mats["coffee_bean"], segs=24, bevel=0.003, parent=root))
-    coil_pts = [(0.026 * math.cos(k/27.0*4*math.pi), 0.026 * math.sin(k/27.0*4*math.pi), 0.25 - (k/27.0)*0.095) for k in range(28)]
+            objs.append(add_cyl(f"CB_Rod_{px}_{py}", 0.0065, 0.52, (px, py, 0.27), mats["brass"], segs=24, bevel=0.001, parent=root))
+            objs.append(add_cyl(f"CB_Finial_{px}_{py}", 0.011, 0.018, (px, py, 0.538), mats["brass"], segs=24, bevel=0.004, parent=root))
+    top_p = smooth_profile_catmull([(0.014, 0.0), (0.045, 0.03), (0.068, 0.08), (0.062, 0.14), (0.038, 0.18), (0.042, 0.19), (0.036, 0.19)], 2)
+    objs.append(add_lathe("CB_TopVessel", top_p, (0, 0, 0.44), mats["glass_clear"], segs=48, parent=root))
+    objs.append(add_cyl("CB_Valve", 0.014, 0.045, (0, 0, 0.42), mats["brass"], segs=28, parent=root))
+    objs.append(add_cyl("CB_ValvePin", 0.0045, 0.048, (0.020, 0, 0.42), mats["brass"], segs=16, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    mid_p = smooth_profile_catmull([(0.016, 0.0), (0.046, 0.04), (0.052, 0.11), (0.048, 0.15), (0.044, 0.15), (0.042, 0.04)], 2)
+    objs.append(add_lathe("CB_GroundsChamber", mid_p, (0, 0, 0.25), mats["glass_clear"], segs=48, parent=root))
+    objs.append(add_cyl("CB_Grounds", 0.041, 0.075, (0, 0, 0.31), mats["coffee_bean"], segs=40, bevel=0.004, parent=root))
+    coil_pts = [(0.026 * math.cos(k/47.0*4.5*math.pi), 0.026 * math.sin(k/47.0*4.5*math.pi), 0.25 - (k/47.0)*0.095) for k in range(48)]
     cd = bpy.data.curves.new("CB_CoilCurve", type='CURVE')
     cd.dimensions = '3D'
-    cd.bevel_depth = 0.0045
-    cd.bevel_resolution = 3
+    cd.bevel_depth = 0.0042
+    cd.bevel_resolution = 6
     sp = cd.splines.new('POLY')
     sp.points.add(len(coil_pts) - 1)
     for idx, pt in enumerate(coil_pts):
@@ -618,12 +720,14 @@ def build_cold_brew_tower(mats):
     bpy.ops.object.convert(target='MESH')
     cm = bpy.context.active_object
     cm.data.materials.append(mats["glass_clear"])
+    for p in cm.data.polygons:
+        p.use_smooth = True
     cm.parent = root
     cm.select_set(False)
     objs.append(cm)
-    bot_p = [(0.052, 0.0), (0.068, 0.04), (0.064, 0.09), (0.036, 0.14), (0.038, 0.155), (0.034, 0.155)]
-    objs.append(add_lathe("CB_BottomCarafe", bot_p, (0, 0, 0.026), mats["glass_clear"], segs=32, parent=root))
-    objs.append(add_cyl("CB_BrewLiquid", 0.058, 0.068, (0, 0, 0.065), mats["coffee_bean"], segs=28, bevel=0.005, parent=root))
+    bot_p = smooth_profile_catmull([(0.052, 0.0), (0.068, 0.04), (0.064, 0.09), (0.036, 0.14), (0.038, 0.155), (0.034, 0.155)], 2)
+    objs.append(add_lathe("CB_BottomCarafe", bot_p, (0, 0, 0.026), mats["glass_clear"], segs=48, parent=root))
+    objs.append(add_cyl("CB_BrewLiquid", 0.058, 0.068, (0, 0, 0.065), mats["coffee_bean"], segs=40, bevel=0.005, parent=root))
     return root, objs
 
 
@@ -631,16 +735,32 @@ def build_pastry_cloche(mats):
     root = bpy.data.objects.new("PastryClocheRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
-    ped_p = [(0.065, 0.0), (0.068, 0.015), (0.032, 0.035), (0.028, 0.085), (0.145, 0.10), (0.148, 0.115), (0.140, 0.120), (0.001, 0.116)]
-    objs.append(add_lathe("PC_Pedestal", ped_p, (0, 0, 0), mats["hinoki"], segs=36, parent=root))
-    objs.append(add_cyl("PC_BrassRim", 0.147, 0.006, (0, 0, 0.112), mats["brass"], segs=36, bevel=0.001, parent=root))
+    ped_p = smooth_profile_catmull([(0.065, 0.0), (0.068, 0.015), (0.032, 0.035), (0.028, 0.085), (0.145, 0.10), (0.148, 0.115), (0.140, 0.120), (0.001, 0.116)], 2)
+    objs.append(add_lathe("PC_Pedestal", ped_p, (0, 0, 0), mats["hinoki"], segs=56, parent=root))
+    objs.append(add_cyl("PC_BrassRim", 0.147, 0.006, (0, 0, 0.112), mats["brass"], segs=56, bevel=0.0015, parent=root))
+    # Sculpted curved crescent butter croissants & pistachio brioche knots (NO flat cylinders!)
     for i in range(4):
-        ang = i * (math.pi / 2.0) + 0.35
-        objs.append(add_cyl(f"PC_Pastry_{i}", 0.036, 0.032, (0.065 * math.cos(ang), 0.065 * math.sin(ang), 0.136), mats["pastry_gold"] if i % 2 == 0 else mats["pastry_pistachio"], segs=20, bevel=0.010, parent=root))
-    objs.append(add_cyl("PC_CenterBrioche", 0.042, 0.044, (0, 0, 0.154), mats["pastry_gold"], segs=24, bevel=0.014, parent=root))
-    dome_p = [(0.136, 0.0), (0.138, 0.09), (0.128, 0.145), (0.095, 0.188), (0.045, 0.212), (0.012, 0.218), (0.012, 0.222)]
-    objs.append(add_lathe("PC_GlassDome", dome_p, (0, 0, 0.116), mats["glass_clear"], segs=40, parent=root))
-    objs.append(add_cyl("PC_Knob", 0.018, 0.026, (0, 0, 0.345), mats["brass"], segs=24, bevel=0.006, parent=root))
+        ang = i * (math.pi / 2.0) + 0.40
+        cx, cy = 0.064 * math.cos(ang), 0.064 * math.sin(ang)
+        if i % 2 == 0:
+            # Curved crescent croissant horn
+            tx, ty = -math.sin(ang), math.cos(ang)
+            objs.append(add_handle_curve(
+                f"PC_Croissant_{i}",
+                Vector((cx - tx * 0.036, cy - ty * 0.036, 0.128)),
+                Vector((cx - tx * 0.016 + math.cos(ang) * 0.018, cy - ty * 0.016 + math.sin(ang) * 0.018, 0.144)),
+                Vector((cx + tx * 0.016 + math.cos(ang) * 0.018, cy + ty * 0.016 + math.sin(ang) * 0.018, 0.144)),
+                Vector((cx + tx * 0.036, cy + ty * 0.036, 0.128)),
+                0.015, mats["pastry_gold"], parent=root
+            ))
+        else:
+            knot_p = smooth_profile_catmull([(0.024, 0.0), (0.036, 0.012), (0.032, 0.028), (0.018, 0.036), (0.001, 0.038)], 2)
+            objs.append(add_lathe(f"PC_PistachioKnot_{i}", knot_p, (cx, cy, 0.118), mats["pastry_pistachio"], segs=36, flutes=6, flute_amp=0.08, parent=root))
+    brioche_p = smooth_profile_catmull([(0.030, 0.0), (0.044, 0.018), (0.040, 0.042), (0.020, 0.052), (0.024, 0.062), (0.001, 0.068)], 2)
+    objs.append(add_lathe("PC_CenterBrioche", brioche_p, (0, 0, 0.118), mats["pastry_gold"], segs=40, flutes=8, flute_amp=0.05, parent=root))
+    dome_p = smooth_profile_catmull([(0.136, 0.0), (0.138, 0.09), (0.128, 0.145), (0.095, 0.188), (0.045, 0.212), (0.012, 0.218), (0.012, 0.222)], 2)
+    objs.append(add_lathe("PC_GlassDome", dome_p, (0, 0, 0.116), mats["glass_clear"], segs=64, parent=root))
+    objs.append(add_cyl("PC_Knob", 0.018, 0.026, (0, 0, 0.345), mats["brass"], segs=36, bevel=0.006, parent=root))
     return root, objs
 
 
@@ -648,21 +768,23 @@ def build_serving_tray(mats):
     root = bpy.data.objects.new("ServingTrayRoot", None)
     bpy.context.collection.objects.link(root)
     objs = [root]
-    # Non-overlapping joinery: LipW/E sit neatly between LipN/S, Corner brackets proud by 2mm -> ZERO z-fighting!
+    # Hand-crafted hinoki serving tray with mitered rim, brass corner brackets & folded café linen napkin!
     objs.append(add_box("ST_Board", (0.274, 0.194, 0.012), (0, 0, 0.006), mats["hinoki"], bevel=0.0025, parent=root))
-    objs.append(add_box("ST_LipN", (0.268, 0.012, 0.018), (0, 0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipS", (0.268, 0.012, 0.018), (0, -0.094, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipW", (0.012, 0.172, 0.018), (-0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
-    objs.append(add_box("ST_LipE", (0.012, 0.172, 0.018), (0.134, 0, 0.015), mats["hinoki"], bevel=0.002, parent=root))
+    objs.append(add_box("ST_LipN", (0.268, 0.012, 0.018), (0, 0.094, 0.015), mats["hinoki"], bevel=0.0025, parent=root))
+    objs.append(add_box("ST_LipS", (0.268, 0.012, 0.018), (0, -0.094, 0.015), mats["hinoki"], bevel=0.0025, parent=root))
+    objs.append(add_box("ST_LipW", (0.012, 0.172, 0.018), (-0.134, 0, 0.015), mats["hinoki"], bevel=0.0025, parent=root))
+    objs.append(add_box("ST_LipE", (0.012, 0.172, 0.018), (0.134, 0, 0.015), mats["hinoki"], bevel=0.0025, parent=root))
     for sx in (-0.134, 0.134):
         for sy in (-0.094, 0.094):
-            objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.002, parent=root))
-    # Artisanal stoneware & brushed-brass inlaid coaster (board top=0.012 -> coaster 0.0122..0.0162, cup sits flush at 0.0164!)
-    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["ceramic_stone"], segs=40, bevel=0.0012, parent=root))
+            objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.0025, parent=root))
+    # Artisanal stoneware & brushed-brass inlaid coaster (top=0.0162 -> cup rests cleanly at 0.0164!)
+    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["ceramic_stone"], segs=56, bevel=0.0012, parent=root))
     coaster_ring_p = [(0.057, 0.0), (0.063, 0.0), (0.063, 0.0036), (0.058, 0.0036), (0.057, 0.001)]
-    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=40, parent=root))
-    objs.append(add_box("ST_SpoonStem", (0.006, 0.105, 0.003), (0.088, 0.0, 0.0145), mats["brass"], bevel=0.001, parent=root))
-    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.004, (0.088, -0.056, 0.0145), mats["brass"], segs=22, bevel=0.001, parent=root))
+    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=56, parent=root))
+    # Neatly folded artisanal linen café napkin tucked gracefully under the brass tasting spoon!
+    objs.append(add_box("ST_Napkin", (0.056, 0.136, 0.0038), (0.090, 0.0, 0.0142), mats["linen"], bevel=0.0014, parent=root))
+    objs.append(add_box("ST_SpoonStem", (0.0055, 0.100, 0.0028), (0.090, 0.004, 0.0180), mats["brass"], bevel=0.001, parent=root))
+    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.0036, (0.090, -0.052, 0.0180), mats["brass"], segs=32, bevel=0.0012, parent=root))
     return root, objs
 
 
@@ -704,28 +826,63 @@ def build_cafe_counter(mats):
         sz = 0.18 + i * 0.106
         objs.append(add_box(f"BlindSlat_{i}", (1.30, 0.048, 0.010), (0, 1.22, sz), mats["hinoki"], bevel=0.002, rot=(math.radians(22), 0, 0), parent=root))
 
-    # Floating pale-hinoki wall shelves styled with handmade ceramic vases & canisters
+    # Floating pale-hinoki wall shelves styled with smooth handmade stoneware jars, glass bean jars & lush potted herbs!
     for shelf_z in (0.58, 1.04):
         for sx in (-1.22, 1.22):
-            objs.append(add_box(f"Shelf_{sx}_{shelf_z}", (0.86, 0.20, 0.024), (sx, 1.09, shelf_z), mats["hinoki"], bevel=0.004, parent=root))
+            objs.append(add_box(f"Shelf_{sx}_{shelf_z}", (0.88, 0.21, 0.024), (sx, 1.09, shelf_z), mats["hinoki"], bevel=0.004, parent=root))
             for k in range(3):
-                jx = sx - 0.24 + k * 0.24
-                m_jar = [mats["ceramic_cream"], mats["ceramic_stone"], mats["ceramic_white"]][(k + int(shelf_z * 2)) % 3]
-                jar_p = [(0.034, 0.0), (0.046, 0.04), (0.042, 0.095), (0.024, 0.125), (0.028, 0.138), (0.022, 0.138)]
-                objs.append(add_lathe(f"Canister_{sx}_{shelf_z}_{k}", jar_p, (jx, 1.09, shelf_z + 0.012), m_jar, segs=24, parent=root))
+                jx = sx - 0.25 + k * 0.25
+                if k == 2 and shelf_z < 0.7:
+                    # Lush stoneware potted café herb on lower shelf (matching splash_velvet_coffee.jpg!)
+                    pot_p = smooth_profile_catmull([(0.036, 0.0), (0.044, 0.035), (0.046, 0.078), (0.043, 0.082), (0.038, 0.078), (0.001, 0.065)], 2)
+                    objs.append(add_lathe(f"ShelfPot_{sx}_{k}", pot_p, (jx, 1.09, shelf_z + 0.012), mats["ceramic_cream"], segs=36, parent=root))
+                    for lf in range(6):
+                        la = lf * (math.pi / 3.0)
+                        objs.append(add_handle_curve(f"BotanicalStem_S_{sx}_{lf}", Vector((jx, 1.09, shelf_z + 0.082)), Vector((jx + math.cos(la) * 0.025, 1.09 + math.sin(la) * 0.025, shelf_z + 0.135)), Vector((jx + math.cos(la) * 0.055, 1.09 + math.sin(la) * 0.055, shelf_z + 0.145)), Vector((jx + math.cos(la) * 0.070, 1.09 + math.sin(la) * 0.070, shelf_z + 0.122)), 0.008, mats["foliage"], parent=root))
+                elif k == 1 and shelf_z > 0.8:
+                    # Glass coffee-bean apothecary jar with wooden lid & visible roasted beans inside!
+                    gjar_p = smooth_profile_catmull([(0.038, 0.0), (0.043, 0.02), (0.043, 0.105), (0.036, 0.120), (0.034, 0.120)], 2)
+                    objs.append(add_lathe(f"BeanJarGlass_{sx}", gjar_p, (jx, 1.09, shelf_z + 0.012), mats["glass_clear"], segs=36, parent=root))
+                    objs.append(add_cyl(f"BeanJarFill_{sx}", 0.036, 0.085, (jx, 1.09, shelf_z + 0.060), mats["coffee_bean"], segs=32, bevel=0.004, parent=root))
+                    objs.append(add_cyl(f"BeanJarLid_{sx}", 0.040, 0.014, (jx, 1.09, shelf_z + 0.138), mats["hinoki"], segs=36, bevel=0.003, parent=root))
+                else:
+                    m_jar = [mats["ceramic_cream"], mats["ceramic_stone"], mats["ceramic_white"]][(k + int(shelf_z * 2)) % 3]
+                    jar_p = smooth_profile_catmull([(0.034, 0.0), (0.046, 0.042), (0.042, 0.095), (0.024, 0.125), (0.028, 0.138), (0.025, 0.140), (0.022, 0.136)], 2)
+                    objs.append(add_lathe(f"DecorCeramic_{sx}_{shelf_z}_{k}", jar_p, (jx, 1.09, shelf_z + 0.012), m_jar, segs=40, parent=root))
+
+    # Venetian blind vertical tilt cords + bottom oak weighted bar
+    for cx in (-0.42, 0.42):
+        objs.append(add_cyl(f"BlindCord_{cx}", 0.0022, 1.56, (cx, 1.21, 0.96), mats["linen"], segs=8, bevel=0.0, parent=root))
+    objs.append(add_box("BlindBottomRail", (1.30, 0.052, 0.020), (0, 1.22, 0.135), mats["hinoki"], bevel=0.003, parent=root))
 
     for idx, px in enumerate((-0.78, 0.0, 0.78)):
-        objs.append(add_cyl(f"PendantCord_{idx}", 0.004, 0.55, (px, -0.05, 1.56), mats["dark_steel"], segs=12, bevel=0.0, parent=root))
-        shade_p = [(0.024, 0.11), (0.048, 0.08), (0.095, 0.02), (0.105, 0.0), (0.098, 0.0), (0.044, 0.075)]
-        objs.append(add_lathe(f"PendantShade_{idx}", shade_p, (px, -0.05, 1.18), mats["brass"], segs=32, parent=root))
-        objs.append(add_cyl(f"PendantBulb_{idx}", 0.028, 0.055, (px, -0.05, 1.19), mats["bulb_warm"], segs=20, bevel=0.012, parent=root))
+        objs.append(add_cyl(f"PendantCord_{idx}", 0.004, 0.55, (px, -0.05, 1.56), mats["dark_steel"], segs=16, bevel=0.0, parent=root))
+        shade_p = smooth_profile_catmull([(0.022, 0.115), (0.048, 0.082), (0.095, 0.022), (0.106, 0.0), (0.100, 0.0), (0.044, 0.075)], 2)
+        objs.append(add_lathe(f"PendantShade_{idx}", shade_p, (px, -0.05, 1.18), mats["brass"], segs=48, parent=root))
+        objs.append(add_cyl(f"PendantBulb_{idx}", 0.028, 0.055, (px, -0.05, 1.19), mats["bulb_warm"], segs=28, bevel=0.012, parent=root))
 
-    vase_p = [(0.045, 0.0), (0.068, 0.06), (0.052, 0.14), (0.032, 0.19), (0.038, 0.21), (0.032, 0.21)]
-    objs.append(add_lathe("BotanicalVase", vase_p, (-1.28, 0.35, 0.0), mats["ceramic_cream"], segs=28, parent=root))
-    for i in range(5):
-        ang = i * 1.25
-        objs.append(add_box(f"BotanicalStem_{i}", (0.008, 0.008, 0.28), (-1.28 + 0.03*math.cos(ang), 0.35 + 0.03*math.sin(ang), 0.26), mats["foliage"], bevel=0.001, rot=(math.radians(16*math.sin(ang)), math.radians(16*math.cos(ang)), ang), parent=root))
-        objs.append(add_cyl(f"BotanicalLeaf_{i}", 0.032, 0.005, (-1.28 + 0.07*math.cos(ang), 0.35 + 0.07*math.sin(ang), 0.34 + i*0.02), mats["foliage"], segs=12, bevel=0.001, rot=(math.radians(40), math.radians(20), ang), parent=root))
+    # Sculpted curved-stem botanical ceramic vase (graceful arching stems & sculpted oval leaves!)
+    vase_p = smooth_profile_catmull([(0.044, 0.0), (0.068, 0.062), (0.052, 0.145), (0.032, 0.192), (0.038, 0.212), (0.035, 0.214), (0.032, 0.208)], 2)
+    objs.append(add_lathe("BotanicalVase", vase_p, (-1.28, 0.35, 0.0), mats["ceramic_cream"], segs=44, parent=root))
+    for i in range(6):
+        ang = i * (math.pi / 3.0) + 0.2
+        ca, sa = math.cos(ang), math.sin(ang)
+        objs.append(add_handle_curve(
+            f"BotanicalStem_{i}",
+            Vector((-1.28 + ca * 0.012, 0.35 + sa * 0.012, 0.195)),
+            Vector((-1.28 + ca * 0.045, 0.35 + sa * 0.045, 0.295)),
+            Vector((-1.28 + ca * 0.095, 0.35 + sa * 0.095, 0.355)),
+            Vector((-1.28 + ca * 0.135, 0.35 + sa * 0.135, 0.335 + (i % 2) * 0.035)),
+            0.0036, mats["foliage"], parent=root
+        ))
+        objs.append(add_handle_curve(
+            f"BotanicalLeaf_{i}",
+            Vector((-1.28 + ca * 0.085, 0.35 + sa * 0.085, 0.340 + (i % 2) * 0.030)),
+            Vector((-1.28 + ca * 0.125, 0.35 + sa * 0.125, 0.365 + (i % 2) * 0.030)),
+            Vector((-1.28 + ca * 0.155, 0.35 + sa * 0.155, 0.352 + (i % 2) * 0.030)),
+            Vector((-1.28 + ca * 0.178, 0.35 + sa * 0.178, 0.325 + (i % 2) * 0.030)),
+            0.011, mats["foliage"], parent=root
+        ))
 
     return root, objs
 
@@ -758,41 +915,97 @@ CERAMIC_MAT_KEYS = [
 
 
 def build_vessel_profile(h, r_bot, r_mid, r_top, wall, style_curve):
+    """
+    Museum-grade 24+ point smooth spline pottery & glassware profiles:
+    - Real ceramic foot ring (chamfered foot + smooth lower shoulder)
+    - Smooth 5-point rounded drinking lip (outer fillet -> smooth crest -> inner fillet) -> ZERO dark normal pinching!
+    - Returns (full_profile, outer_end_idx, outer_only_profile, bounds) so flutes NEVER distort lips and handles weld 100% flush!
+    """
+    lip_r = max(0.0014, wall * 0.50)
+    r_in_top = max(0.008, r_top - wall)
+
+    def make_rounded_lip(ro, ri, z_top):
+        mid_r = (ro + ri) * 0.5
+        return [
+            (ro, z_top - lip_r * 1.15),
+            (ro - lip_r * 0.18, z_top - lip_r * 0.35),
+            (mid_r, z_top),
+            (ri + lip_r * 0.18, z_top - lip_r * 0.35),
+            (ri, z_top - lip_r * 1.15),
+        ]
+
     if style_curve == "coupe":
         stem_h = h * 0.42
-        outer = [(r_bot, 0.0), (r_bot, 0.006), (0.008, 0.014), (0.007, stem_h),
-                 (r_top * 0.65, stem_h + h * 0.14), (r_top, h * 0.85), (r_top, h)]
-        inner = [(r_top - wall, h), (r_top - wall, h * 0.85),
-                 (r_top * 0.60 - wall, stem_h + h * 0.15), (0.001, stem_h + 0.010)]
-        return outer + inner, {
-            "height": round(h, 4), "liquidBottom": round(stem_h + 0.012, 4),
-            "liquidTop": round(h - 0.009, 4), "radiusBottom": round(r_top * 0.52, 4),
-            "radiusTop": round(r_top - wall - 0.0015, 4),
+        outer_ctrl = [
+            (r_bot * 0.94, 0.0), (r_bot, 0.003), (r_bot * 0.96, 0.007), (0.011, 0.015),
+            (0.0072, stem_h * 0.55), (0.0085, stem_h), (r_top * 0.68, stem_h + h * 0.15),
+            (r_top * 0.96, h * 0.80), (r_top, h - lip_r * 1.15),
+        ]
+        outer = smooth_profile_catmull(outer_ctrl, 3)
+        lip = make_rounded_lip(r_top, r_in_top, h)
+        inner = smooth_profile_catmull([
+            (r_in_top, h - lip_r * 1.15), (r_top * 0.94 - wall, h * 0.80),
+            (r_top * 0.62 - wall, stem_h + h * 0.16), (0.001, stem_h + 0.012),
+        ], 2)
+        prof = outer + lip[1:-1] + inner
+        return prof, len(outer), outer, {
+            "height": round(h, 4), "liquidBottom": round(stem_h + 0.014, 4),
+            "liquidTop": round(h - 0.008, 4), "radiusBottom": round(r_top * 0.52, 4),
+            "radiusTop": round(r_in_top - 0.0015, 4),
         }
     elif style_curve == "hourglass":
-        outer = [(r_bot, 0.0), (r_bot * 1.15, h * 0.25), (r_mid, h * 0.56), (r_top * 0.92, h * 0.82), (r_top, h)]
-        inner = [(r_top - wall, h), (r_top * 0.92 - wall, h * 0.82), (r_mid - wall, h * 0.56),
-                 (r_bot * 1.05 - wall, h * 0.25), (r_bot - wall, 0.008), (0.001, 0.008)]
-        return outer + inner, {
-            "height": round(h, 4), "liquidBottom": 0.010, "liquidTop": round(h - 0.009, 4),
-            "radiusBottom": round(r_bot * 1.02 - wall, 4), "radiusTop": round(r_top - wall - 0.0015, 4),
+        outer_ctrl = [
+            (r_bot * 0.92, 0.0), (r_bot, 0.005), (r_bot * 1.14, h * 0.24),
+            (r_mid, h * 0.56), (r_top * 0.92, h * 0.82), (r_top, h - lip_r * 1.15),
+        ]
+        outer = smooth_profile_catmull(outer_ctrl, 3)
+        lip = make_rounded_lip(r_top, r_in_top, h)
+        inner = smooth_profile_catmull([
+            (r_in_top, h - lip_r * 1.15), (r_top * 0.92 - wall, h * 0.82),
+            (r_mid - wall, h * 0.56), (r_bot * 1.05 - wall, h * 0.24),
+            (r_bot * 0.88 - wall, 0.010), (0.001, 0.009),
+        ], 2)
+        prof = outer + lip[1:-1] + inner
+        return prof, len(outer), outer, {
+            "height": round(h, 4), "liquidBottom": 0.011, "liquidTop": round(h - 0.008, 4),
+            "radiusBottom": round(max(0.011, r_bot * 1.00 - wall), 4), "radiusTop": round(r_in_top - 0.0015, 4),
         }
     elif style_curve == "carafe":
-        outer = [(r_bot, 0.0), (r_mid * 1.08, h * 0.26), (r_mid, h * 0.55), (r_top * 0.95, h * 0.82), (r_top * 1.04, h)]
-        inner = [(r_top * 1.04 - wall, h), (r_top * 0.95 - wall, h * 0.82), (r_mid - wall, h * 0.55),
-                 (r_mid * 1.04 - wall, h * 0.26), (r_bot - wall, 0.008), (0.001, 0.008)]
-        return outer + inner, {
-            "height": round(h, 4), "liquidBottom": 0.010, "liquidTop": round(h - 0.009, 4),
-            "radiusBottom": round(r_bot - wall, 4), "radiusTop": round(r_top * 0.94 - wall, 4),
+        r_lip_out = r_top * 1.03
+        r_lip_in = max(0.008, r_lip_out - wall)
+        outer_ctrl = [
+            (r_bot * 0.94, 0.0), (r_bot, 0.006), (r_mid * 1.06, h * 0.26),
+            (r_mid, h * 0.55), (r_top * 0.95, h * 0.82), (r_lip_out, h - lip_r * 1.15),
+        ]
+        outer = smooth_profile_catmull(outer_ctrl, 3)
+        lip = make_rounded_lip(r_lip_out, r_lip_in, h)
+        inner = smooth_profile_catmull([
+            (r_lip_in, h - lip_r * 1.15), (r_top * 0.95 - wall, h * 0.82),
+            (r_mid - wall, h * 0.55), (r_mid * 1.02 - wall, h * 0.26),
+            (r_bot - wall, 0.010), (0.001, 0.009),
+        ], 2)
+        prof = outer + lip[1:-1] + inner
+        return prof, len(outer), outer, {
+            "height": round(h, 4), "liquidBottom": 0.011, "liquidTop": round(h - 0.008, 4),
+            "radiusBottom": round(max(0.012, r_bot - wall), 4), "radiusTop": round(max(0.014, r_top * 0.94 - wall), 4),
         }
     else:
-        outer = [(r_bot, 0.0), (r_bot * 1.03, h * 0.08), (r_mid, h * 0.52), (r_top * 0.98, h * 0.86), (r_top, h)]
-        inner = [(r_top - wall, h), (r_top * 0.98 - wall, h * 0.86), (r_mid - wall, h * 0.52),
-                 (r_bot - wall, 0.010), (0.001, 0.009)]
-        return outer + inner, {
-            "height": round(h, 4), "liquidBottom": 0.011, "liquidTop": round(h - 0.009, 4),
+        # Authentic pottery foot ring -> smooth curving belly -> rounded ergonomic drinking lip!
+        outer_ctrl = [
+            (r_bot * 0.90, 0.0), (r_bot * 0.96, 0.004), (r_bot * 1.02, h * 0.11),
+            (r_mid, h * 0.50), (r_top * 0.985, h * 0.84), (r_top, h - lip_r * 1.15),
+        ]
+        outer = smooth_profile_catmull(outer_ctrl, 3)
+        lip = make_rounded_lip(r_top, r_in_top, h)
+        inner = smooth_profile_catmull([
+            (r_in_top, h - lip_r * 1.15), (r_top * 0.98 - wall, h * 0.84),
+            (r_mid - wall, h * 0.50), (max(0.010, r_bot - wall), 0.013), (0.001, 0.011),
+        ], 2)
+        prof = outer + lip[1:-1] + inner
+        return prof, len(outer), outer, {
+            "height": round(h, 4), "liquidBottom": 0.012, "liquidTop": round(h - 0.008, 4),
             "radiusBottom": round(max(0.012, r_bot - wall - 0.001), 4),
-            "radiusTop": round(max(0.016, r_top - wall - 0.0015), 4),
+            "radiusTop": round(max(0.016, r_in_top - 0.0015), 4),
         }
 
 
@@ -817,26 +1030,45 @@ def build_all_52_vessels(mats):
         bpy.context.collection.objects.link(v_parent)
         all_objs.append(v_parent)
 
-        prof, bounds = build_vessel_profile(vh, vr_bot, vr_mid, vr_top, wall, style_curve)
-        z_off = 0.008 if has_saucer else 0.0
-        all_objs.append(add_lathe(f"{vessel_id}_body", prof, (0, 0, z_off), mat, segs=56, flutes=v_flutes, flute_amp=0.024 if v_flutes > 0 else 0.0, parent=v_parent))
-        # Hollow lathed gold lip ring (NEVER a solid capped cylinder that seals off or z-fights with latte art!)
+        prof, outer_end_idx, outer_only, bounds = build_vessel_profile(vh, vr_bot, vr_mid, vr_top, wall, style_curve)
+        z_off = 0.0085 if has_saucer else 0.0
+        # Flutes applied STRICTLY on outer wall belly (fades smoothly to 0 below drinking rim -> ZERO wavy jagged lips!)
+        all_objs.append(add_lathe(
+            f"{vessel_id}_body", prof, (0, 0, z_off), mat,
+            segs=56, flutes=v_flutes, flute_amp=0.022 if v_flutes > 0 else 0.0,
+            outer_end_idx=outer_end_idx, flute_z_range=(vh * 0.08, vh * 0.86), parent=v_parent
+        ))
+        # Refined subtle outer gold rim collar tucked 2mm below the rounded drinking lip (ZERO lip distortion!)
         if idx % 4 == 0:
-            r_out = vr_top + 0.0012
-            r_in = max(0.006, vr_top - wall - 0.0004)
-            ring_p = [(r_in, -0.0022), (r_out, -0.0022), (r_out, 0.0016), (r_in, 0.0016), (r_in, -0.0022)]
-            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh), mats["brass"], segs=56, parent=v_parent))
+            r_band = eval_profile_radius(outer_only, vh - 0.004)
+            ring_p = [(r_band - 0.0005, -0.0020), (r_band + 0.0010, -0.0020), (r_band + 0.0010, 0.0012), (r_band - 0.0005, 0.0012)]
+            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh - 0.0035), mats["brass"], segs=56, parent=v_parent))
         if has_handle:
+            # Exact outer-wall-welded ergonomic handle (embeds wall*0.42 inside outer wall -> NEVER floats, NEVER pokes inside coffee!)
             h_mat = mats["brass"] if (is_glass and idx % 2 == 0) else mat
-            all_objs.append(add_handle_curve(f"{vessel_id}_handle", Vector((vr_top * 0.94, 0, z_off + vh * 0.78)), Vector((vr_top + 0.030, 0, z_off + vh * 0.82)), Vector((vr_mid + 0.026, 0, z_off + vh * 0.34)), Vector((vr_mid * 0.94, 0, z_off + vh * 0.30)), 0.0045, h_mat, parent=v_parent))
+            z_hi, z_lo = vh * 0.76, vh * 0.28
+            r_hi = eval_profile_radius(outer_only, z_hi) - wall * 0.42
+            r_lo = eval_profile_radius(outer_only, z_lo) - wall * 0.42
+            reach = max(r_hi, r_lo) + 0.028
+            all_objs.append(add_handle_curve(
+                f"{vessel_id}_handle",
+                Vector((r_hi, 0, z_off + z_hi)),
+                Vector((reach, 0, z_off + z_hi + 0.005)),
+                Vector((reach - 0.004, 0, z_off + z_lo + 0.004)),
+                Vector((r_lo, 0, z_off + z_lo)),
+                0.0044, h_mat, parent=v_parent
+            ))
         if has_saucer:
             s_mat = mats["brass"] if (idx % 3 == 1) else mat
-            saucer_p = [(vr_bot * 1.15, 0.0), (vr_top * 1.48, 0.008), (vr_top * 1.54, 0.013), (vr_top * 1.46, 0.013), (vr_bot * 1.05, 0.007), (0.001, 0.006)]
+            saucer_p = smooth_profile_catmull([
+                (vr_bot * 1.02, 0.0), (vr_bot * 1.18, 0.002), (vr_top * 1.46, 0.009),
+                (vr_top * 1.54, 0.014), (vr_top * 1.52, 0.016), (vr_top * 1.46, 0.015),
+                (vr_bot * 1.04, 0.008), (0.001, 0.007),
+            ], 2)
             all_objs.append(add_lathe(f"{vessel_id}_saucer", saucer_p, (0, 0, 0), s_mat, segs=56, parent=v_parent))
-            bounds["liquidBottom"] = round(bounds["liquidBottom"] + 0.008, 4)
-            bounds["liquidTop"] = round(bounds["liquidTop"] + 0.008, 4)
-            bounds["height"] = round(bounds["height"] + 0.008, 4)
-        # Export exact inner cavity radius profile so Three.js builds a form-fitting non-clipping liquid mesh!
+            bounds["liquidBottom"] = round(bounds["liquidBottom"] + z_off, 4)
+            bounds["liquidTop"] = round(bounds["liquidTop"] + z_off, 4)
+            bounds["height"] = round(bounds["height"] + z_off, 4)
         bounds["radiusMid"] = round(max(0.010, vr_mid - wall - 0.002), 4)
         bounds["styleCurve"] = style_curve
         bounds["isGlass"] = is_glass

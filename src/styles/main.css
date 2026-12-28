@@ -610,7 +610,7 @@ html[data-theme='dark'] .hud-lv {
    ========================================================================== */
 .callout-stage {
   position: fixed;
-  top: 20%;
+  top: calc(var(--safe-top) + 236px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 22;
@@ -1487,7 +1487,7 @@ html[data-theme='dark'] .drink-tile {
 /* Toasts positioned cleanly in open mid-upper band below Order Rail & VIP Rush (ZERO HUD overlap!) */
 .toast-stack {
   position: fixed;
-  top: calc(var(--safe-top) + 178px);
+  top: calc(var(--safe-top) + 172px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;

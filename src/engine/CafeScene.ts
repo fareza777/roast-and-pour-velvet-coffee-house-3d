@@ -582,10 +582,10 @@ export class CafeScene {
     this.splashRingMesh.visible = false;
     this.activeVesselWrapper.add(this.splashRingMesh);
 
-    // Swirling white milk disc strictly inside inner pitcher radius (0.029 < 0.033) + exact spout anchors!
+    // Swirling white milk disc strictly inside inner pitcher radius (0.027 < 0.032) + exact spout anchors!
     this.pitcherMilkSwirlMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(0.029, 28),
-      new THREE.MeshStandardMaterial({ color: '#FFFBF2', roughness: 0.16 }),
+      new THREE.CircleGeometry(0.027, 28),
+      new THREE.MeshStandardMaterial({ color: '#FFFBF2', roughness: 0.16, side: THREE.DoubleSide }),
     );
     this.pitcherMilkSwirlMesh.rotation.x = -Math.PI * 0.5;
     this.pitcherMilkSwirlMesh.position.set(0, 0.028, 0);
@@ -783,9 +783,17 @@ export class CafeScene {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0045, 16, 48), steelMat);
     rim.rotation.x = Math.PI * 0.5;
     rim.position.y = 0.022;
+    // Machined bayonet locking ears matching espresso machine Portafilter_0!
+    const earL = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.006, 0.014), steelMat);
+    earL.position.set(-0.048, 0.019, 0);
+    const earR = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.006, 0.014), steelMat);
+    earR.position.set(0.048, 0.019, 0);
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.016, 0.135, 32), walnutMat);
     handle.rotation.x = Math.PI * 0.5;
     handle.position.set(0, 0.004, 0.098);
+    const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.0155, 0.006, 32), brassMat);
+    endCap.rotation.x = Math.PI * 0.5;
+    endCap.position.set(0, 0.004, 0.166);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.034, 24), steelMat);
     neck.rotation.x = Math.PI * 0.5;
     neck.position.set(0, 0.004, 0.048);
@@ -794,7 +802,7 @@ export class CafeScene {
     this.groundsMoundMesh.position.y = 0.014;
     this.groundsMoundMesh.scale.set(1, 0.05, 1);
 
-    this.heroPortafilterGroup.add(basket, rim, handle, neck, this.groundsMoundMesh);
+    this.heroPortafilterGroup.add(basket, rim, earL, earR, handle, endCap, neck, this.groundsMoundMesh);
     this.heroPortafilterGroup.position.copy(this.grinderForkPos);
     this.heroPortafilterGroup.rotation.y = 0.28;
 
@@ -1320,6 +1328,16 @@ export class CafeScene {
           this.pendantBulbMats.push(m);
           return m;
         }
+        if (obj.name === 'GK_BrewedCoffee') {
+          return new THREE.MeshPhysicalMaterial({
+            color: '#341607',
+            roughness: 0.08,
+            metalness: 0.02,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05,
+            envMapIntensity: 0.95,
+          });
+        }
         for (const [prefix, hex, metal, rough, envInt, kind] of PBR_PRESETS) {
           if (mName.startsWith(prefix)) {
             if (m.map) {
@@ -1699,8 +1717,9 @@ export class CafeScene {
       this.activeVesselWrapper.add(clone);
     }
 
-    // Exact-Cavity Unit-Radius Liquid Uniforms (zero glass/cup wall bulging at ANY fill 0%..91.5%!)
-    const clearance = meta.isGlass ? 0.86 : 0.90;
+    // Exact-Cavity Unit-Radius Liquid Uniforms: vessels_meta already stores exact inner cavity radius minus margin,
+    // so ceramic cups hug the glazed inner wall seamlessly (0.985) with ZERO dark rim gap and ZERO outer wall clip!
+    const clearance = meta.isGlass ? 0.93 : 0.985;
     const liqH = Math.max(0.036, (meta.liquidTop - meta.liquidBottom) * S);
     const rBot = Math.max(0.010, meta.radiusBottom * S * clearance);
     const rTop = Math.max(0.014, meta.radiusTop * S * clearance);
@@ -1731,17 +1750,33 @@ export class CafeScene {
     this.gestureSpiralZ = 0;
 
     const primStream = drink.category === 'matcha_tea'
-      ? drink.midColor
-      : drink.category === 'arabic_spiced' || drink.category === 'cold_brew'
-        ? drink.midColor
-        : drink.foamColor;
+      ? '#4E9A38'
+      : drink.category === 'arabic_spiced'
+        ? '#C88E2A'
+        : drink.category === 'cold_brew'
+          ? '#6E3614'
+          : drink.foamColor;
     const stripeStream = drink.category === 'matcha_tea'
-      ? drink.baseColor
-      : drink.category === 'arabic_spiced' || drink.category === 'cold_brew'
-        ? drink.baseColor
-        : '#E8D2B5';
+      ? '#2C6B20'
+      : drink.category === 'arabic_spiced'
+        ? '#865210'
+        : drink.category === 'cold_brew'
+          ? '#3B1907'
+          : '#E8D2B5';
     this.pourStreamMat.uniforms.uPrimaryColor.value.set(primStream);
     this.pourStreamMat.uniforms.uStripeColor.value.set(stripeStream);
+
+    const splashCol = drink.category === 'matcha_tea'
+      ? '#A2DE82'
+      : drink.category === 'arabic_spiced'
+        ? '#E2B65A'
+        : drink.category === 'cold_brew'
+          ? '#B8743E'
+          : '#FFF8EE';
+    (this.splashRingMesh.material as THREE.MeshBasicMaterial).color.set(splashCol);
+    (this.pitcherMilkSwirlMesh.material as THREE.MeshStandardMaterial).color.set(
+      drink.category === 'matcha_tea' ? '#92D474' : '#FFFBF2',
+    );
 
     const topRimY = meta.height * S;
     for (const sp of this.steamPlanes) {
@@ -1858,12 +1893,14 @@ export class CafeScene {
 
       if (this.currentDrink?.category === 'matcha_tea') {
         this.mountVesselOnDripTray(false);
-        this.camPosTarget.set(0.0, 0.34, isPortrait ? 0.74 : 0.68);
-        this.camLookTarget.set(-0.02, 0.13, 0.26);
+        // True ~50° Barista Over-the-Rim POV looking straight into the hand-thrown chawan!
+        this.camPosTarget.set(isPortrait ? -0.12 : -0.14, 0.48, isPortrait ? 0.56 : 0.52);
+        this.camLookTarget.set(-0.01, 0.11, 0.25);
       } else if (this.currentDrink?.category === 'arabic_spiced' || this.currentDrink?.category === 'cold_brew') {
         this.mountVesselOnDripTray(false);
-        this.camPosTarget.set(0.04, 0.38, isPortrait ? 0.84 : 0.76);
-        this.camLookTarget.set(-0.02, 0.14, 0.26);
+        // True ~48° Barista Over-the-Rim POV so golden Qahwa / V60 bloom liquid is 100% visible inside ceramic finjan & carafe!
+        this.camPosTarget.set(isPortrait ? -0.15 : -0.17, 0.49, isPortrait ? 0.58 : 0.54);
+        this.camLookTarget.set(0.00, 0.11, 0.25);
       } else {
         // Place ONLY the vessel cleanly onto the chrome drip grille directly beneath Portafilter_0!
         this.mountVesselOnDripTray(true);
@@ -1881,22 +1918,34 @@ export class CafeScene {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      // Editorial 3/4 barista angle showing sunlit counter depth, kettle & blinds (NO flat wall backdrop!)
-      this.camPosTarget.set(isPortrait ? -0.24 : -0.26, 0.34, isPortrait ? 0.72 : 0.66);
-      this.camLookTarget.set(0.0, 0.13, 0.24);
+      this.camPosTarget.set(isPortrait ? -0.20 : -0.22, 0.44, isPortrait ? 0.62 : 0.56);
+      this.camLookTarget.set(0.00, 0.12, 0.25);
     } else if (stage === 'pour') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      // Editorial 3/4 barista close-up angle showcasing latte art, glass strata AND sunlit cafe background!
-      this.camPosTarget.set(isPortrait ? -0.26 : -0.28, 0.36, isPortrait ? 0.74 : 0.66);
-      this.camLookTarget.set(0.02, 0.14, 0.24);
+      const isGlass = this.getCurrentMeta().isGlass;
+      if (isGlass) {
+        // 35° Architectural 3/4 Glass Angle: shows BOTH side-wall strata through borosilicate glass AND top ice/swirl!
+        this.camPosTarget.set(isPortrait ? -0.23 : -0.25, 0.41, isPortrait ? 0.66 : 0.60);
+        this.camLookTarget.set(0.01, 0.13, 0.25);
+      } else {
+        // 52° Barista Over-the-Rim Ceramic POV: looks cleanly DOWN INSIDE opaque ceramic mugs & finjans from drop #1!
+        this.camPosTarget.set(isPortrait ? -0.15 : -0.17, 0.51, isPortrait ? 0.55 : 0.50);
+        this.camLookTarget.set(0.00, 0.11, 0.25);
+      }
     } else if (stage === 'garnish') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      this.camPosTarget.set(isPortrait ? -0.22 : -0.24, 0.37, isPortrait ? 0.80 : 0.72);
-      this.camLookTarget.set(0.01, 0.13, 0.24);
+      const isGlass = this.getCurrentMeta().isGlass;
+      if (isGlass) {
+        this.camPosTarget.set(isPortrait ? -0.22 : -0.24, 0.41, isPortrait ? 0.70 : 0.64);
+        this.camLookTarget.set(0.01, 0.13, 0.25);
+      } else {
+        this.camPosTarget.set(isPortrait ? -0.14 : -0.16, 0.48, isPortrait ? 0.59 : 0.54);
+        this.camLookTarget.set(0.00, 0.11, 0.25);
+      }
     } else if (stage === 'sliding') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
@@ -2337,7 +2386,7 @@ export class CafeScene {
     // Sculpted Blender Milk Pitcher (Steam Wand Frothing OR Dynamic-Spout Pour!)
     const activePouring = (this.currentStage === 'pour' || isBloomExtract) && this.isActionHeld;
     this.pourPitcherGroup.visible = isSteamStage || (this.currentStage === 'pour' && (this.activePourTool === 'pitcher' || this.activePourTool === 'chasen'));
-    this.pitcherMilkSwirlMesh.visible = isSteamStage;
+    this.pitcherMilkSwirlMesh.visible = this.pourPitcherGroup.visible;
     this.brassDallahGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'dallah';
     this.pourKettleGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'kettle';
 
@@ -2362,7 +2411,8 @@ export class CafeScene {
         this.steamTipWorldPos.z,
       );
       this.pourPitcherGroup.rotation.set(0, Math.PI, 0);
-      this.pitcherMilkSwirlMesh.position.y = 0.018 + this.steamTempNorm * 0.022;
+      this.pitcherMilkSwirlMesh.position.set(0, 0.018 + this.steamTempNorm * 0.022, 0);
+      this.pitcherMilkSwirlMesh.rotation.set(-Math.PI * 0.5, 0, 0);
       if (steamingNow && Math.random() < 0.20) {
         this.spawnBurst(
           new THREE.Vector3(this.steamTipWorldPos.x, this.steamTipWorldPos.y + 0.016, this.steamTipWorldPos.z),
@@ -2374,45 +2424,65 @@ export class CafeScene {
         );
       }
     } else if (this.pourPitcherGroup.visible) {
-      this.pourPitcherGroup.position.set(this.tmpV1.x + 0.085 + wiggleOffset, cupRimWorldY + 0.088, this.tmpV1.z);
+      // Authentic barista Latte Art height descent: starts slightly higher to pierce crema, lowers toward rim as cup fills!
+      const artDescent = activePouring ? THREE.MathUtils.clamp((this.fillLevel - 0.38) / 0.54, 0, 1) * 0.026 : 0;
+      this.pourPitcherGroup.position.set(
+        this.tmpV1.x + 0.094 + wiggleOffset,
+        cupRimWorldY + 0.098 - artDescent,
+        this.tmpV1.z - 0.016,
+      );
       this.pourPitcherGroup.rotation.set(
         0,
         0,
-        THREE.MathUtils.lerp(this.pourPitcherGroup.rotation.z, activePouring ? 0.72 : 0.12, 1 - Math.exp(-11 * dt)),
+        THREE.MathUtils.lerp(this.pourPitcherGroup.rotation.z, activePouring ? (0.68 + artDescent * 4.5) : 0.12, 1 - Math.exp(-11 * dt)),
       );
+      // Keep silky steamed milk visible & counter-leveled inside the open mouth of the tilted pouring pitcher!
+      this.pitcherMilkSwirlMesh.position.set(-0.005, 0.015 - artDescent * 0.28, 0);
+      this.pitcherMilkSwirlMesh.rotation.set(-Math.PI * 0.5, this.pourPitcherGroup.rotation.z * 0.52, 0);
       activeSpoutAnchor = this.pitcherSpoutAnchor;
     }
 
     if (this.brassDallahGroup.visible) {
-      this.brassDallahGroup.position.set(this.tmpV1.x + 0.124, cupRimWorldY + 0.095, this.tmpV1.z);
+      const pourLift = activePouring ? 0.008 * Math.sin(t * 2.2) : 0;
+      this.brassDallahGroup.position.set(this.tmpV1.x + 0.128, cupRimWorldY + 0.104 + pourLift, this.tmpV1.z - 0.018);
       this.brassDallahGroup.rotation.set(
         0,
         0,
-        THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.52 : 0.10, 1 - Math.exp(-11 * dt)),
+        THREE.MathUtils.lerp(this.brassDallahGroup.rotation.z, activePouring ? 0.56 : 0.10, 1 - Math.exp(-11 * dt)),
       );
       activeSpoutAnchor = this.dallahSpoutAnchor;
     }
 
     if (this.pourKettleGroup.visible) {
-      this.pourKettleGroup.position.set(this.tmpV1.x + 0.126 + spiralX, cupRimWorldY + 0.094, this.tmpV1.z + spiralZ);
+      this.pourKettleGroup.position.set(this.tmpV1.x + 0.132 + spiralX, cupRimWorldY + 0.102, this.tmpV1.z - 0.015 + spiralZ);
       this.pourKettleGroup.rotation.set(
         0,
         0,
-        THREE.MathUtils.lerp(this.pourKettleGroup.rotation.z, activePouring ? 0.44 : 0.08, 1 - Math.exp(-11 * dt)),
+        THREE.MathUtils.lerp(this.pourKettleGroup.rotation.z, activePouring ? 0.46 : 0.08, 1 - Math.exp(-11 * dt)),
       );
       activeSpoutAnchor = this.kettleSpoutAnchor;
     }
 
-    // Millimeter-accurate dynamic parabolic pour ribbon from exact live spout tip strictly INSIDE cup center!
+    // Millimeter-accurate dynamic laminar pour ribbon + live surface impact ripple ring & micro-droplets!
     if (activePouring && activeSpoutAnchor) {
       this.pourRibbon.mesh.visible = true;
       activeSpoutAnchor.parent?.updateMatrixWorld(true);
       activeSpoutAnchor.getWorldPosition(this.tmpV2);
       const clampedWiggleX = THREE.MathUtils.clamp(wiggleOffset * 0.75, -maxPourTargetR, maxPourTargetR);
       this.tmpV3.set(this.tmpV1.x + spiralX + clampedWiggleX, liquidSurfaceWorldY, this.tmpV1.z + spiralZ);
-      this.pourRibbon.updateCurve(this.tmpV2, this.tmpV3, 0.0044, 0.0030);
+      this.pourRibbon.updateCurve(this.tmpV2, this.tmpV3, 0.0044, 0.0029);
+
+      // Continuous tactile ripple ring expanding where the pouring stream meets the rising liquid surface!
+      const liqSurfLocalNow = liqBottomLocal + (liqTopLocal - liqBottomLocal) * Math.max(0.05, this.fillLevel);
+      const ripplePulse = (t * 2.8) % 1.0;
+      this.splashRingMesh.visible = true;
+      this.splashRingMesh.position.set(spiralX + clampedWiggleX, liqSurfLocalNow + 0.0025, spiralZ);
+      const rs = 0.35 + ripplePulse * 1.15;
+      this.splashRingMesh.scale.set(rs, rs, 1);
+      (this.splashRingMesh.material as THREE.MeshBasicMaterial).opacity = (1 - ripplePulse) * 0.62;
     } else {
       this.pourRibbon.mesh.visible = false;
+      if (this.splashRingT < 0) this.splashRingMesh.visible = false;
     }
 
     // 6. Stage 4 Animated Blender Spice Shaker dynamically positioned ABOVE current cup's exact rim!
