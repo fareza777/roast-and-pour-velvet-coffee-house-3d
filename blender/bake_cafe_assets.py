@@ -276,11 +276,11 @@ def eval_profile_radius(profile_rz, z_target):
     return profile_rz[len(profile_rz) // 2][0]
 
 
-def add_lathe(name, profile_rz, loc, mat, segs=48, flutes=0, flute_amp=0.0, outer_end_idx=None, flute_z_range=None, parent=None):
+def add_lathe(name, profile_rz, loc, mat, segs=48, flutes=0, flute_amp=0.0, outer_end_idx=None, flute_z_range=None, parent=None, cap_bottom=True, close_profile=False):
     """
     Precision pottery/glassware lathe builder:
     - Smooth belly-only fluting (fades smoothly to 0 before base & below lip so EVERY drinking rim is perfectly round!)
-    - Auto-smooth normals with zero dark pinching across curved lips & foot rings.
+    - Explicit `cap_bottom` & `close_profile` flags so hollow rings/collars/bezels NEVER get a flat solid disc lid!
     """
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
@@ -308,20 +308,23 @@ def add_lathe(name, profile_rz, loc, mat, segs=48, flutes=0, flute_amp=0.0, oute
         rings.append(ring)
 
     bm.verts.ensure_lookup_table()
-    for r_idx in range(len(rings) - 1):
-        r1, r2 = rings[r_idx], rings[r_idx + 1]
+    ring_pairs = [(r_idx, r_idx + 1) for r_idx in range(len(rings) - 1)]
+    if close_profile and len(rings) >= 3:
+        ring_pairs.append((len(rings) - 1, 0))
+    for idx_a, idx_b in ring_pairs:
+        r1, r2 = rings[idx_a], rings[idx_b]
         for i in range(actual_segs):
             ni = (i + 1) % actual_segs
             try:
                 bm.faces.new((r1[i], r1[ni], r2[ni], r2[i]))
             except ValueError:
                 pass
-    if profile_rz[0][0] > 0.001:
+    if cap_bottom and not close_profile and profile_rz[0][0] > 0.001:
         try:
             bm.faces.new(list(reversed(rings[0])))
         except ValueError:
             pass
-    if profile_rz[-1][0] <= 0.002:
+    if not close_profile and profile_rz[-1][0] <= 0.002:
         try:
             bm.faces.new(rings[-1])
         except ValueError:
@@ -474,51 +477,53 @@ def build_espresso_machine(mats):
     objs = [root]
 
     # Flagship Boutique Italian-Japanese Satin-Brass & Matte-Walnut Espresso Machine
-    # Faithfully modeled to match splash_velvet_coffee.jpg (clean flat architectural top, NO cartoon copper dome, NO blinding mirror chrome blob!)
-    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.42), (0, 0.04, 0.295), mats["brass"], bevel=0.014, parent=root))
-    # Satin champagne brushed-brass splash-back panel (recessed slightly proud with machined corner rivets!)
-    objs.append(add_box("EM_RecessBackplate", (0.60, 0.016, 0.255), (0, -0.190, 0.232), mats["brass_warm"], bevel=0.004, parent=root))
+    # True E61/Linea architectural clearance: cantilevered groupheads at y=-0.295 give 11.4cm clear space
+    # in front of the recessed splash-back (y=-0.181) so EVERY cup & wide saucer sits 100% clear with ZERO clipping!
+    objs.append(add_box("EM_MainBody", (0.68, 0.44, 0.42), (0, 0.05, 0.295), mats["brass"], bevel=0.014, parent=root))
+    # Satin champagne brushed-brass splash-back panel cleanly recessed at y=-0.174 (front face y=-0.181!)
+    objs.append(add_box("EM_RecessBackplate", (0.60, 0.014, 0.255), (0, -0.174, 0.232), mats["brass_warm"], bevel=0.004, parent=root))
     for rx in (-0.282, 0.282):
         for rz in (0.125, 0.340):
-            objs.append(add_cyl(f"EM_Rivet_{rx}_{rz}", 0.0045, 0.006, (rx, -0.200, rz), mats["chrome"], segs=12, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+            objs.append(add_cyl(f"EM_Rivet_{rx}_{rz}", 0.0045, 0.006, (rx, -0.183, rz), mats["chrome"], segs=12, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
     # Upper brushed satin-brass control fascia (tall clean architectural brow holding twin dials & walnut knobs!)
-    objs.append(add_box("EM_UpperFascia", (0.64, 0.022, 0.145), (0, -0.194, 0.442), mats["brass"], bevel=0.005, parent=root))
+    objs.append(add_box("EM_UpperFascia", (0.64, 0.022, 0.145), (0, -0.188, 0.442), mats["brass"], bevel=0.005, parent=root))
     # Thick architectural matte-walnut side cheeks wrapping cleanly around left & right
-    objs.append(add_box("EM_SideL", (0.044, 0.455, 0.425), (-0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
-    objs.append(add_box("EM_SideR", (0.044, 0.455, 0.425), (0.362, 0.032, 0.298), mats["walnut"], bevel=0.009, parent=root))
+    objs.append(add_box("EM_SideL", (0.044, 0.455, 0.425), (-0.362, 0.042, 0.298), mats["walnut"], bevel=0.009, parent=root))
+    objs.append(add_box("EM_SideR", (0.044, 0.455, 0.425), (0.362, 0.042, 0.298), mats["walnut"], bevel=0.009, parent=root))
     # Flat satin-brass top cup warmer deck + machined brass ventilation louvers + 4-sided rail
-    objs.append(add_box("EM_TopDeck", (0.69, 0.45, 0.016), (0, 0.035, 0.516), mats["brass"], bevel=0.004, parent=root))
+    objs.append(add_box("EM_TopDeck", (0.69, 0.45, 0.016), (0, 0.045, 0.516), mats["brass"], bevel=0.004, parent=root))
     for vi in range(7):
         vx = -0.21 + vi * 0.07
-        objs.append(add_box(f"EM_VentSlot_{vi}", (0.045, 0.14, 0.003), (vx, 0.06, 0.5245), mats["dark_steel"], bevel=0.0008, parent=root))
+        objs.append(add_box(f"EM_VentSlot_{vi}", (0.045, 0.14, 0.003), (vx, 0.07, 0.5245), mats["dark_steel"], bevel=0.0008, parent=root))
     for x in (-0.31, 0.31):
-        objs.append(add_cyl(f"EM_RailPost_{x}", 0.0065, 0.058, (x, -0.14, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
-        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.0065, 0.058, (x, 0.21, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
-    objs.append(add_cyl("EM_RailFront", 0.0055, 0.63, (0, -0.14, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailBack", 0.0055, 0.63, (0, 0.21, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
-    objs.append(add_cyl("EM_RailSideL", 0.0055, 0.36, (-0.31, 0.035, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
-    objs.append(add_cyl("EM_RailSideR", 0.0055, 0.36, (0.31, 0.035, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"EM_RailPost_{x}", 0.0065, 0.058, (x, -0.13, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"EM_RailPostB_{x}", 0.0065, 0.058, (x, 0.22, 0.550), mats["brass"], segs=24, bevel=0.001, parent=root))
+    objs.append(add_cyl("EM_RailFront", 0.0055, 0.63, (0, -0.13, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailBack", 0.0055, 0.63, (0, 0.22, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(0, math.radians(90), 0), parent=root))
+    objs.append(add_cyl("EM_RailSideL", 0.0055, 0.36, (-0.31, 0.045, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+    objs.append(add_cyl("EM_RailSideR", 0.0055, 0.36, (0.31, 0.045, 0.576), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
 
-    # Matte black rubber feet + sleek chamfered satin-brass drip tray housing + recessed emblem plaque
+    # Matte black rubber feet + extended drip tray housing (spans y=-0.185..-0.405 -> 10.5cm grille clearance all around cup!)
     for fx in (-0.30, 0.30):
-        for fy in (-0.28, 0.20):
+        for fy in (-0.35, 0.20):
             objs.append(add_cyl(f"EM_Foot_{fx}_{fy}", 0.022, 0.018, (fx, fy, 0.009), mats["dark_steel"], segs=24, bevel=0.002, parent=root))
-    objs.append(add_box("EM_Base", (0.71, 0.58, 0.072), (0, -0.04, 0.052), mats["brass"], bevel=0.008, parent=root))
-    objs.append(add_box("EM_EmblemPlate", (0.14, 0.008, 0.026), (0, -0.332, 0.052), mats["walnut"], bevel=0.002, parent=root))
-    objs.append(add_box("EM_EmblemTrim", (0.148, 0.005, 0.032), (0, -0.330, 0.052), mats["brass_warm"], bevel=0.0015, parent=root))
-    objs.append(add_box("EM_DripTrayRecess", (0.64, 0.21, 0.016), (0, -0.22, 0.094), mats["dark_steel"], bevel=0.003, parent=root))
-    objs.append(add_box("EM_DripTrayRim", (0.68, 0.24, 0.016), (0, -0.22, 0.096), mats["brass"], bevel=0.003, parent=root))
+    objs.append(add_box("EM_Base", (0.71, 0.66, 0.072), (0, -0.08, 0.052), mats["brass"], bevel=0.008, parent=root))
+    objs.append(add_box("EM_EmblemPlate", (0.14, 0.008, 0.026), (0, -0.412, 0.052), mats["walnut"], bevel=0.002, parent=root))
+    objs.append(add_box("EM_EmblemTrim", (0.148, 0.005, 0.032), (0, -0.410, 0.052), mats["brass_warm"], bevel=0.0015, parent=root))
+    objs.append(add_box("EM_DripTrayRecess", (0.64, 0.22, 0.016), (0, -0.295, 0.094), mats["dark_steel"], bevel=0.003, parent=root))
+    objs.append(add_box("EM_DripTrayRim", (0.68, 0.25, 0.016), (0, -0.295, 0.096), mats["brass"], bevel=0.003, parent=root))
     for i in range(13):
         gx = -0.29 + i * 0.0483
-        objs.append(add_box(f"EM_Grille_{i}", (0.011, 0.19, 0.005), (gx, -0.22, 0.1075), mats["chrome"], bevel=0.0015, parent=root))
+        objs.append(add_box(f"EM_Grille_{i}", (0.011, 0.21, 0.005), (gx, -0.295, 0.1075), mats["chrome"], bevel=0.0015, parent=root))
 
-    # Refined satin-brass & stainless group heads with precision ribbed dispersion collars & bayonet ears!
+    # Cantilevered satin-brass & stainless E61 group heads centered at y=-0.295 with machined neck arms & bayonet ears!
     for idx, gx in enumerate((-0.17, 0.17)):
-        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.062, 0.022, (gx, -0.22, 0.410), mats["brass"], segs=48, bevel=0.003, parent=root))
-        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.054, 0.062, (gx, -0.22, 0.372), mats["brass_warm"], segs=48, bevel=0.003, parent=root))
-        objs.append(add_cyl(f"EM_GroupRing_{idx}", 0.057, 0.010, (gx, -0.22, 0.354), mats["chrome"], segs=48, bevel=0.002, parent=root))
+        objs.append(add_box(f"EM_GroupArm_{idx}", (0.108, 0.135, 0.056), (gx, -0.232, 0.394), mats["brass"], bevel=0.008, parent=root))
+        objs.append(add_cyl(f"EM_GroupFlange_{idx}", 0.062, 0.022, (gx, -0.295, 0.410), mats["brass"], segs=48, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupCollar_{idx}", 0.054, 0.062, (gx, -0.295, 0.372), mats["brass_warm"], segs=48, bevel=0.003, parent=root))
+        objs.append(add_cyl(f"EM_GroupRing_{idx}", 0.057, 0.010, (gx, -0.295, 0.354), mats["chrome"], segs=48, bevel=0.002, parent=root))
         pf_root = bpy.data.objects.new(f"Portafilter_{idx}", None)
-        pf_root.location = (gx, -0.22, 0.336)
+        pf_root.location = (gx, -0.295, 0.336)
         pf_root.parent = root
         bpy.context.collection.objects.link(pf_root)
         objs.append(pf_root)
@@ -535,11 +540,11 @@ def build_espresso_machine(mats):
 
     # Machined toggle switches & tactile buttons neatly centered between twin gauges (matching splash art!)
     for sx in (-0.026, 0.026):
-        objs.append(add_cyl(f"EM_SwitchBezel_{sx}", 0.009, 0.008, (sx, -0.207, 0.436), mats["chrome"], segs=18, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
-        objs.append(add_cyl(f"EM_SwitchCap_{sx}", 0.0055, 0.012, (sx, -0.213, 0.436), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"EM_SwitchBezel_{sx}", 0.009, 0.008, (sx, -0.201, 0.436), mats["chrome"], segs=18, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"EM_SwitchCap_{sx}", 0.0055, 0.012, (sx, -0.207, 0.436), mats["brass"], segs=16, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
 
     lever_pivot = bpy.data.objects.new("EspressoLeverPivot", None)
-    lever_pivot.location = (0.0, -0.212, 0.494)
+    lever_pivot.location = (0.0, -0.206, 0.494)
     lever_pivot.parent = root
     bpy.context.collection.objects.link(lever_pivot)
     objs.append(lever_pivot)
@@ -547,38 +552,38 @@ def build_espresso_machine(mats):
     objs.append(add_cyl("LeverArm", 0.0075, 0.18, (0, -0.068, 0.068), mats["chrome"], segs=18, bevel=0.002, rot=(math.radians(45), 0, 0), parent=lever_pivot))
     objs.append(add_cyl("LeverKnob", 0.018, 0.064, (0, -0.132, 0.132), mats["walnut"], segs=24, bevel=0.006, rot=(math.radians(45), 0, 0), parent=lever_pivot))
 
-    # Crisp dual analog pressure gauges symmetrically framed on upper fascia ABOVE the group heads (ZERO occlusion!)
+    # Crisp dual analog pressure gauges symmetrically framed on upper fascia ABOVE the group heads (hollow bezels!)
     for idx, gx in enumerate((-0.115, 0.115)):
         bezel_p = [(0.032, 0.0), (0.040, 0.0), (0.040, 0.022), (0.033, 0.022), (0.032, 0.005)]
-        b_obj = add_lathe(f"GaugeBezel_{idx}", bezel_p, (gx, -0.205, 0.458), mats["brass"], segs=36, parent=root)
+        b_obj = add_lathe(f"GaugeBezel_{idx}", bezel_p, (gx, -0.199, 0.458), mats["brass"], segs=36, parent=root, cap_bottom=False, close_profile=True)
         b_obj.rotation_euler = (math.radians(90), 0, 0)
         objs.append(b_obj)
-        objs.append(add_cyl(f"GaugeFace_{idx}", 0.032, 0.004, (gx, -0.211, 0.458), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"GaugeFace_{idx}", 0.032, 0.004, (gx, -0.205, 0.458), mats["dial_cream"], segs=32, bevel=0.0, rot=(math.radians(90), 0, 0), parent=root))
         needle_piv = bpy.data.objects.new(f"GaugeNeedle_{idx}", None)
-        needle_piv.location = (gx, -0.221, 0.458)
+        needle_piv.location = (gx, -0.215, 0.458)
         needle_piv.parent = root
         bpy.context.collection.objects.link(needle_piv)
         objs.append(needle_piv)
         objs.append(add_box(f"GaugeNeedleBar_{idx}", (0.0030, 0.003, 0.023), (0, 0, 0.009), mats["dark_steel"], bevel=0.0, parent=needle_piv))
         objs.append(add_cyl(f"GaugeNeedleHub_{idx}", 0.0046, 0.004, (0, 0, 0), mats["brass"], segs=16, bevel=0.0, rot=(math.radians(90), 0, 0), parent=needle_piv))
 
-    # Walnut + brushed-brass rotary steam knobs flanking the twin gauges on upper fascia (matching splash_velvet_coffee.jpg!)
+    # Walnut + brushed-brass rotary steam knobs + extended steam wands centered over the extended drip grille (y=-0.295)!
     for side, sx in (("L", -0.258), ("R", 0.258)):
-        objs.append(add_cyl(f"SteamKnobCollar_{side}", 0.027, 0.016, (sx, -0.208, 0.458), mats["brass"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
-        objs.append(add_cyl(f"SteamKnob_{side}", 0.025, 0.036, (sx, -0.228, 0.458), mats["walnut"], segs=24, bevel=0.004, rot=(math.radians(90), 0, 0), parent=root))
-        objs.append(add_cyl(f"SteamKnobCap_{side}", 0.015, 0.005, (sx, -0.247, 0.458), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamKnobCollar_{side}", 0.027, 0.016, (sx, -0.202, 0.458), mats["brass"], segs=24, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamKnob_{side}", 0.025, 0.036, (sx, -0.222, 0.458), mats["walnut"], segs=24, bevel=0.004, rot=(math.radians(90), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamKnobCap_{side}", 0.015, 0.005, (sx, -0.241, 0.458), mats["brass"], segs=24, bevel=0.001, rot=(math.radians(90), 0, 0), parent=root))
         wand_x = -0.295 if side == "L" else 0.295
         wand = add_handle_curve(
             f"SteamWand_{side}",
-            Vector((wand_x, -0.190, 0.382)),
-            Vector((wand_x * 1.07, -0.252, 0.320)),
-            Vector((wand_x * 1.06, -0.280, 0.260)),
-            Vector((wand_x * 1.02, -0.265, 0.212)),
+            Vector((wand_x, -0.184, 0.382)),
+            Vector((wand_x * 1.07, -0.268, 0.320)),
+            Vector((wand_x * 1.06, -0.308, 0.260)),
+            Vector((wand_x * 1.02, -0.295, 0.212)),
             0.0052, mats["chrome"], parent=root
         )
         objs.append(wand)
-        objs.append(add_cyl(f"SteamGrip_{side}", 0.0086, 0.034, (wand_x * 1.065, -0.258, 0.305), mats["dark_steel"], segs=16, bevel=0.002, rot=(math.radians(-20), 0, 0), parent=root))
-        objs.append(add_cyl(f"SteamTip_{side}", 0.0075, 0.018, (wand_x * 1.02, -0.265, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
+        objs.append(add_cyl(f"SteamGrip_{side}", 0.0086, 0.034, (wand_x * 1.065, -0.280, 0.305), mats["dark_steel"], segs=16, bevel=0.002, rot=(math.radians(-24), 0, 0), parent=root))
+        objs.append(add_cyl(f"SteamTip_{side}", 0.0075, 0.018, (wand_x * 1.02, -0.295, 0.205), mats["brass"], segs=16, bevel=0.001, parent=root))
 
     # 4 smooth rounded-lip handmade matte-white ceramic mugs WITH sculpted handles atop the brass cup deck!
     warm_cup_p = [
@@ -611,7 +616,7 @@ def build_burr_grinder(mats):
     # Precision knurled grind-size adjustment dial ring + brass index pointer + side walnut toggle switch
     objs.append(add_cyl("BG_BrassCollar", 0.078, 0.042, (0, 0.03, 0.286), mats["brass"], segs=56, bevel=0.003, parent=root))
     dial_p = [(0.076, 0.0), (0.081, 0.004), (0.081, 0.014), (0.076, 0.018)]
-    objs.append(add_lathe("BG_GrindDial", dial_p, (0, 0.03, 0.292), mats["brass_warm"], segs=64, flutes=32, flute_amp=0.016, parent=root))
+    objs.append(add_lathe("BG_GrindDial", dial_p, (0, 0.03, 0.292), mats["brass_warm"], segs=64, flutes=32, flute_amp=0.016, parent=root, cap_bottom=False, close_profile=True))
     objs.append(add_box("BG_DialPointer", (0.008, 0.012, 0.014), (0, -0.046, 0.276), mats["dark_steel"], bevel=0.0015, parent=root))
     objs.append(add_cyl("BG_PowerSwitch", 0.012, 0.016, (0.072, -0.01, 0.145), mats["walnut"], segs=20, bevel=0.002, rot=(0, math.radians(90), 0), parent=root))
     # Anti-static angled stainless dosing funnel chute + rubber-cushioned portafilter fork
@@ -677,9 +682,9 @@ def build_gooseneck_kettle(mats):
     brew_p = [(0.046, 0.0), (0.057, 0.022), (0.054, 0.056), (0.001, 0.057)]
     objs.append(add_lathe("GK_BrewedCoffee", brew_p, (0.21, -0.02, 0.020), mats["coffee_bean"], segs=44, parent=root))
     dripper_p = [(0.020, 0.0), (0.062, 0.082), (0.061, 0.086), (0.058, 0.086), (0.056, 0.082), (0.017, 0.002)]
-    objs.append(add_lathe("GK_V60Dripper", dripper_p, (0.21, -0.02, 0.138), mats["glass_clear"], segs=56, flutes=16, flute_amp=0.022, outer_end_idx=3, flute_z_range=(0.010, 0.074), parent=root))
+    objs.append(add_lathe("GK_V60Dripper", dripper_p, (0.21, -0.02, 0.138), mats["glass_clear"], segs=56, flutes=16, flute_amp=0.022, outer_end_idx=3, flute_z_range=(0.010, 0.074), parent=root, cap_bottom=False, close_profile=True))
     filter_p = [(0.016, 0.004), (0.054, 0.078), (0.052, 0.079), (0.015, 0.006)]
-    objs.append(add_lathe("GK_PaperFilter", filter_p, (0.21, -0.02, 0.140), mats["linen"], segs=44, parent=root))
+    objs.append(add_lathe("GK_PaperFilter", filter_p, (0.21, -0.02, 0.140), mats["linen"], segs=44, parent=root, cap_bottom=False, close_profile=True))
     bloom_p = [(0.016, 0.0), (0.042, 0.048), (0.025, 0.054), (0.001, 0.055)]
     objs.append(add_lathe("GK_BloomBed", bloom_p, (0.21, -0.02, 0.146), mats["coffee_bean"], segs=40, parent=root))
     objs.append(add_cyl("GK_DripperCollar", 0.054, 0.008, (0.21, -0.02, 0.139), mats["brass"], segs=48, bevel=0.0015, parent=root))
@@ -779,8 +784,8 @@ def build_serving_tray(mats):
             objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.0025, parent=root))
     # Artisanal stoneware & brushed-brass inlaid coaster (top=0.0162 -> cup rests cleanly at 0.0164!)
     objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["ceramic_stone"], segs=56, bevel=0.0012, parent=root))
-    coaster_ring_p = [(0.057, 0.0), (0.063, 0.0), (0.063, 0.0036), (0.058, 0.0036), (0.057, 0.001)]
-    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=56, parent=root))
+    coaster_ring_p = [(0.057, 0.0), (0.063, 0.0), (0.063, 0.0036), (0.058, 0.0036)]
+    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=56, parent=root, cap_bottom=False, close_profile=True))
     # Neatly folded artisanal linen café napkin tucked gracefully under the brass tasting spoon!
     objs.append(add_box("ST_Napkin", (0.056, 0.136, 0.0038), (0.090, 0.0, 0.0142), mats["linen"], bevel=0.0014, parent=root))
     objs.append(add_box("ST_SpoonStem", (0.0055, 0.100, 0.0028), (0.090, 0.004, 0.0180), mats["brass"], bevel=0.001, parent=root))
@@ -858,7 +863,7 @@ def build_cafe_counter(mats):
     for idx, px in enumerate((-0.78, 0.0, 0.78)):
         objs.append(add_cyl(f"PendantCord_{idx}", 0.004, 0.55, (px, -0.05, 1.56), mats["dark_steel"], segs=16, bevel=0.0, parent=root))
         shade_p = smooth_profile_catmull([(0.022, 0.115), (0.048, 0.082), (0.095, 0.022), (0.106, 0.0), (0.100, 0.0), (0.044, 0.075)], 2)
-        objs.append(add_lathe(f"PendantShade_{idx}", shade_p, (px, -0.05, 1.18), mats["brass"], segs=48, parent=root))
+        objs.append(add_lathe(f"PendantShade_{idx}", shade_p, (px, -0.05, 1.18), mats["brass"], segs=48, parent=root, cap_bottom=False, close_profile=True))
         objs.append(add_cyl(f"PendantBulb_{idx}", 0.028, 0.055, (px, -0.05, 1.19), mats["bulb_warm"], segs=28, bevel=0.012, parent=root))
 
     # Sculpted curved-stem botanical ceramic vase (graceful arching stems & sculpted oval leaves!)
@@ -1038,11 +1043,11 @@ def build_all_52_vessels(mats):
             segs=56, flutes=v_flutes, flute_amp=0.022 if v_flutes > 0 else 0.0,
             outer_end_idx=outer_end_idx, flute_z_range=(vh * 0.08, vh * 0.86), parent=v_parent
         ))
-        # Refined subtle outer gold rim collar tucked 2mm below the rounded drinking lip (ZERO lip distortion!)
+        # Refined hollow outer gold rim collar tucked 2mm below the rounded drinking lip (cap_bottom=False, close_profile=True -> ZERO solid brass lid!)
         if idx % 4 == 0:
             r_band = eval_profile_radius(outer_only, vh - 0.004)
             ring_p = [(r_band - 0.0005, -0.0020), (r_band + 0.0010, -0.0020), (r_band + 0.0010, 0.0012), (r_band - 0.0005, 0.0012)]
-            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh - 0.0035), mats["brass"], segs=56, parent=v_parent))
+            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh - 0.0035), mats["brass"], segs=56, parent=v_parent, cap_bottom=False, close_profile=True))
         if has_handle:
             # Exact outer-wall-welded ergonomic handle (embeds wall*0.42 inside outer wall -> NEVER floats, NEVER pokes inside coffee!)
             h_mat = mats["brass"] if (is_glass and idx % 2 == 0) else mat

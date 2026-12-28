@@ -37,8 +37,8 @@ def make_mat(name, rgb, metallic=0.0, roughness=0.35, coat=0.0, alpha=1.0):
     return m
 
 
-def add_lathe(name, profile_rz, loc, mat, segs=40, spout_pull=0.0, parent=None):
-    """Revolved mesh with optional asymmetric latte-art pouring lip pinch along -X."""
+def add_lathe(name, profile_rz, loc, mat, segs=40, spout_pull=0.0, parent=None, cap_bottom=True, close_profile=False):
+    """Revolved mesh with optional asymmetric latte-art pouring lip pinch along -X and watertight hollow ring support."""
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     rings = []
@@ -59,17 +59,25 @@ def add_lathe(name, profile_rz, loc, mat, segs=40, spout_pull=0.0, parent=None):
         rings.append(ring)
 
     bm.verts.ensure_lookup_table()
-    for ri in range(len(rings) - 1):
-        r1, r2 = rings[ri], rings[ri + 1]
+    ring_pairs = [(ri, ri + 1) for ri in range(len(rings) - 1)]
+    if close_profile and len(rings) >= 3:
+        ring_pairs.append((len(rings) - 1, 0))
+    for ia, ib in ring_pairs:
+        r1, r2 = rings[ia], rings[ib]
         for i in range(segs):
             ni = (i + 1) % segs
             try:
                 bm.faces.new((r1[i], r1[ni], r2[ni], r2[i]))
             except ValueError:
                 pass
-    if profile_rz[0][0] > 0.001:
+    if cap_bottom and not close_profile and profile_rz[0][0] > 0.001:
         try:
             bm.faces.new(list(reversed(rings[0])))
+        except ValueError:
+            pass
+    if not close_profile and profile_rz[-1][0] <= 0.002:
+        try:
+            bm.faces.new(rings[-1])
         except ValueError:
             pass
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -176,9 +184,9 @@ def main():
     ]
     all_objs.append(add_lathe("MP_Body", pitcher_prof, (0, 0, -0.055), mats["ceramic"], segs=64, spout_pull=0.017, parent=mp))
     band_prof = [
-        (0.0425, 0.011), (0.0446, 0.0125), (0.0435, 0.0235), (0.0415, 0.025), (0.0412, 0.011),
+        (0.0425, 0.011), (0.0446, 0.0125), (0.0435, 0.0235), (0.0415, 0.025),
     ]
-    all_objs.append(add_lathe("MP_BrassBand", band_prof, (0, 0, 0), mats["brass"], segs=64, parent=mp))
+    all_objs.append(add_lathe("MP_BrassBand", band_prof, (0, 0, 0), mats["brass"], segs=64, parent=mp, cap_bottom=False, close_profile=True))
     all_objs.append(add_tube_curve("MP_Handle", [
         ((0.035, 0, 0.046), 0.0042),
         ((0.068, 0, 0.048), 0.0046),
@@ -224,9 +232,9 @@ def main():
     bpy.context.collection.objects.link(bc)
     all_objs.append(bc)
     handle_prof = [
-        (0.012, 0.042), (0.014, 0.056), (0.015, 0.098), (0.013, 0.108), (0.001, 0.109)
+        (0.012, 0.042), (0.014, 0.056), (0.015, 0.098), (0.013, 0.107), (0.008, 0.109), (0.001, 0.1095)
     ]
-    all_objs.append(add_lathe("BC_Handle", handle_prof, (0, 0, 0), mats["bamboo"], segs=28, parent=bc))
+    all_objs.append(add_lathe("BC_Handle", handle_prof, (0, 0, 0), mats["bamboo"], segs=36, parent=bc))
     all_objs.append(add_cyl("BC_SilkKnot", 0.0155, 0.0155, 0.007, (0, 0, 0.044), mats["walnut"], segs=28, parent=bc))
     for i in range(32):
         ang = (2.0 * math.pi * i) / 32.0
@@ -264,8 +272,8 @@ def main():
     wc = bpy.data.objects.new("Tool_WallClock", None)
     bpy.context.collection.objects.link(wc)
     all_objs.append(wc)
-    bezel_p = [(0.138, 0.0), (0.156, 0.0), (0.156, 0.038), (0.141, 0.038), (0.138, 0.012)]
-    wc_bezel = add_lathe("WC_Bezel", bezel_p, (0, 0.018, 0), mats["brass"], segs=64, parent=wc)
+    bezel_p = [(0.138, 0.0), (0.156, 0.0), (0.156, 0.038), (0.141, 0.038)]
+    wc_bezel = add_lathe("WC_Bezel", bezel_p, (0, 0.018, 0), mats["brass"], segs=64, parent=wc, cap_bottom=False, close_profile=True)
     wc_bezel.rotation_euler = (math.radians(90), 0, 0)
     all_objs.append(wc_bezel)
     all_objs.append(add_cyl("WC_Face", 0.140, 0.140, 0.008, (0, 0.004, 0), mats["dial"], segs=64, rot=(math.radians(90), 0, 0), parent=wc))

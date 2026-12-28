@@ -535,13 +535,13 @@ function pickAuthenticVesselId(d: Omit<DrinkRecipe, 'index' | 'vesselId' | 'icon
   if (idLower.includes('matcha')) return ['vessel_10', 'vessel_28', 'vessel_46'][i % 3];
   if (d.category === 'matcha_tea' || d.category === 'arabic_spiced') return ['vessel_13', 'vessel_31', 'vessel_49', 'vessel_17', 'vessel_35'][i % 5];
   if (d.category === 'cold_brew') return ['vessel_16', 'vessel_34', 'vessel_52'][i % 3];
-  // Espresso & Hot Lattes (demitasse, ristretto stoneware, fluted cortado, flat white, tulip cappuccino, double-wall glass)
-  if (i === 0) return 'vessel_01';
-  if (i === 1) return 'vessel_02';
-  if (i === 2) return 'vessel_05';
-  if (i === 3) return 'vessel_03';
-  if (i === 4) return 'vessel_04';
-  if (i === 5) return 'vessel_07';
+  // Espresso & Hot Lattes (exact 1:1 authentic vessel match to ticket icons!)
+  if (i === 0) return 'vessel_01'; // Velvet Single Espresso -> demitasse + saucer
+  if (i === 1) return 'vessel_02'; // Double Ristretto -> ristretto stoneware + saucer
+  if (i === 2) return 'vessel_03'; // Hinoki Cortado -> fluted borosilicate cortado glass
+  if (i === 3) return 'vessel_04'; // Nordic Flat White -> wide ceramic flat white cup + saucer
+  if (i === 4) return 'vessel_05'; // Velvet House Latte -> velvet latte ceramic mug
+  if (i === 5) return 'vessel_06'; // Artisan Cappuccino -> tulip ceramic cappuccino cup + saucer
   return ['vessel_04', 'vessel_05', 'vessel_06', 'vessel_07', 'vessel_22', 'vessel_23', 'vessel_24', 'vessel_40', 'vessel_41', 'vessel_42'][i % 10];
 }
 

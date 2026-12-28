@@ -73,7 +73,7 @@ const GARNISH_HEX: Record<string, string> = {
 };
 
 const VESSEL_BASE_SCALE = 1.18;
-const MAX_VESSEL_WORLD_HEIGHT = 0.178; // Guaranteed >= 2.2cm air gap below portafilter spouts for all 52 vessels!
+const MAX_VESSEL_WORLD_HEIGHT = 0.158; // Guaranteed >= 2.0cm visible espresso stream gap below portafilter spouts for all 52 vessels!
 const TRAY_COASTER_TOP_Y = 0.0164; // Flush atop ST_Coaster (top = 0.0162)
 const DRIP_GRILLE_TOP_Y = 0.1105; // Flush atop EM_Grille (top = 0.110)
 
@@ -1119,7 +1119,7 @@ export class CafeScene {
                 envMapIntensity: 0.35,
               }),
             );
-            decal.position.set(gx, 0.458, 0.215);
+            decal.position.set(gx, 0.458, 0.209);
             g.add(decal);
           }
         }
@@ -1135,14 +1135,15 @@ export class CafeScene {
           new THREE.TorusGeometry(0.010, 0.0022, 10, 24),
           new THREE.MeshStandardMaterial({ color: '#C8AE72', metalness: 0.82, roughness: 0.32 }),
         );
-        jewelRing.position.set(0.0, 0.468, 0.209);
+        jewelRing.position.set(0.0, 0.468, 0.203);
         const jewelGem = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 16, 12), this.precisionJewelMat);
         jewelGem.scale.set(1, 1, 0.45);
-        jewelGem.position.set(0.0, 0.468, 0.210);
+        jewelGem.position.set(0.0, 0.468, 0.204);
         g.add(jewelRing, jewelGem);
 
         this.espressoGroup.add(g);
-        this.espressoGroup.position.set(0.0, 0.0, -0.22);
+        // Set cleanly at z=-0.30 so cantilevered drip tray front (local +0.42 -> world +0.12) stays 4cm clear of serving tray (+0.16)!
+        this.espressoGroup.position.set(0.0, 0.0, -0.30);
         const s = this.makeContactShadow(0.84, 0.68, 0.70);
         s.position.set(0, 0.002, 0.02);
         this.espressoGroup.add(s);
@@ -1328,7 +1329,7 @@ export class CafeScene {
           this.pendantBulbMats.push(m);
           return m;
         }
-        if (obj.name === 'GK_BrewedCoffee') {
+        if (obj.name === 'GK_BrewedCoffee' || obj.name === 'CB_BrewLiquid') {
           return new THREE.MeshPhysicalMaterial({
             color: '#341607',
             roughness: 0.08,
@@ -1902,10 +1903,10 @@ export class CafeScene {
         this.camPosTarget.set(isPortrait ? -0.15 : -0.17, 0.49, isPortrait ? 0.58 : 0.54);
         this.camLookTarget.set(0.00, 0.11, 0.25);
       } else {
-        // Place ONLY the vessel cleanly onto the chrome drip grille directly beneath Portafilter_0!
+        // Place ONLY the vessel cleanly onto the cantilevered chrome drip grille directly beneath Portafilter_0!
         this.mountVesselOnDripTray(true);
-        this.camPosTarget.set(isPortrait ? -0.10 : -0.11, 0.44, isPortrait ? 0.98 : 0.86);
-        this.camLookTarget.set(-0.12, 0.28, -0.02);
+        this.camPosTarget.set(isPortrait ? -0.10 : -0.11, 0.49, isPortrait ? 1.02 : 0.90);
+        this.camLookTarget.set(-0.13, 0.26, -0.01);
       }
     } else if (stage === 'steam') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
