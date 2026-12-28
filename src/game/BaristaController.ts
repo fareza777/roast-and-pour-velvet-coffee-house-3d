@@ -126,6 +126,7 @@ export class BaristaController {
   private spiralCraft = 0;
   private hitSpiralBloom = false;
   private qualityFault = 0;
+  private lastPressureDetent = 0;
 
   // Chain Dial-In Synergy (tactical ticket selection on the 3-ticket rail!)
   private lastServedRoast: string | null = null;
@@ -375,6 +376,7 @@ export class BaristaController {
     this.spiralCraft = 0;
     this.hitSpiralBloom = false;
     this.qualityFault = 0;
+    this.lastPressureDetent = 0;
     this.dialInChainActive = this.isTicketDialInSynergy(drink);
 
     this.scene.setLatteArtPattern(this.save.data.selectedLattePattern);
@@ -594,6 +596,15 @@ export class BaristaController {
         const isEspresso = drink.category === 'espresso' || drink.category === 'signature';
         const inZone = this.pressureBar >= sMin && this.pressureBar <= sMax;
         const inBullseye = isEspresso && Math.abs(this.pressureBar - 9.0) <= 0.25;
+        // Progressive tactile haptic detents climbing 6 -> 8 -> 9.0 bar!
+        if (isEspresso) {
+          const detent = this.pressureBar >= 8.85 ? 3 : this.pressureBar >= 7.8 ? 2 : this.pressureBar >= 5.8 ? 1 : 0;
+          if (detent > this.lastPressureDetent) {
+            this.lastPressureDetent = detent;
+            if (detent === 3) HapticsService.medium();
+            else HapticsService.light();
+          }
+        }
         // Real Over-Extraction / Channeling consequence above 11.1 bar!
         if (isEspresso && this.pressureBar > 11.1) {
           this.qualityFault = Math.min(1.0, this.qualityFault + dt * 1.1);

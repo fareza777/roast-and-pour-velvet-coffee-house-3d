@@ -9,6 +9,9 @@ export interface ProceduralPBRSet {
   counterHinokiMap: THREE.CanvasTexture;
   counterHinokiNormal: THREE.CanvasTexture;
   counterHinokiRoughness: THREE.CanvasTexture;
+  // Silky Fine Hand-Planed Serving Tray Hinoki Grain (ZERO zebra-stripe UV banding!)
+  trayHinokiMap: THREE.CanvasTexture;
+  trayHinokiNormal: THREE.CanvasTexture;
   // Architectural Matte Espresso Walnut Wood (Diffuse Albedo + Normal)
   walnutMap: THREE.CanvasTexture;
   walnutNormal: THREE.CanvasTexture;
@@ -42,8 +45,9 @@ export interface ProceduralPBRSet {
  * - Satin champagne brushed brass (`#CBB27D`, roughness 0.34–0.46) -> ZERO blinding mirror glare!
  * - Calm matte walnut (`#5A402E`), warm lime plaster (`#EAE3D8`), and tactile speckled stoneware.
  */
-export function createProceduralPBRTextures(): ProceduralPBRSet {
+export function createProceduralPBRTextures(maxAniso = 16): ProceduralPBRSet {
   const S = 512;
+  const aniso = Math.max(4, Math.min(16, maxAniso));
 
   // 1. Pale Natural Oiled Hinoki Cypress (matching splash_velvet_coffee.jpg countertop & slats!)
   const hinokiRaw = generateHeightField(S, (x, y, s) => {
@@ -64,9 +68,21 @@ export function createProceduralPBRTextures(): ProceduralPBRSet {
   const hinokiNormal = heightToNormalTexture(hinokiH, S, 1.55, 3, 3);
   const hinokiRoughness = heightToRoughnessTexture(hinokiH, S, 0.66, 0.84, 3, 3);
 
-  const counterHinokiMap = heightToColoredAlbedo(hinokiH, S, [174, 144, 108], [234, 215, 188], 6, 3);
-  const counterHinokiNormal = heightToNormalTexture(hinokiH, S, 1.75, 6, 3);
-  const counterHinokiRoughness = heightToRoughnessTexture(hinokiH, S, 0.64, 0.82, 6, 3);
+  const counterHinokiMap = heightToColoredAlbedo(hinokiH, S, [174, 144, 108], [234, 215, 188], 6, 3, aniso);
+  const counterHinokiNormal = heightToNormalTexture(hinokiH, S, 1.75, 6, 3, aniso);
+  const counterHinokiRoughness = heightToRoughnessTexture(hinokiH, S, 0.64, 0.82, 6, 3, aniso);
+
+  // Ultra-fine hand-planed pale hinoki for the foreground serving tray (silky straight grain, ZERO dark plank stripes!)
+  const trayRaw = generateHeightField(S, (x, y, s) => {
+    const u = x / s;
+    const v = y / s;
+    const fiber = Math.sin(v * Math.PI * 26 + Math.sin(u * Math.PI * 2) * 1.4) * 0.22;
+    const silky = Math.sin(v * Math.PI * 64) * 0.06 + Math.cos(u * Math.PI * 2) * 0.05;
+    return clamp01(0.55 + fiber + silky);
+  });
+  const trayH = boxBlurField(trayRaw, S, 2);
+  const trayHinokiMap = heightToColoredAlbedo(trayH, S, [202, 180, 150], [236, 222, 198], 1.25, 1.25, aniso);
+  const trayHinokiNormal = heightToNormalTexture(trayH, S, 0.65, 1.25, 1.25, aniso);
 
   // 2. Deep Rich Matte Architectural Walnut (matching splash_velvet_coffee.jpg side cheeks & handles!)
   const walnutRaw = generateHeightField(S, (x, y, s) => {
@@ -136,6 +152,8 @@ export function createProceduralPBRTextures(): ProceduralPBRSet {
     counterHinokiMap,
     counterHinokiNormal,
     counterHinokiRoughness,
+    trayHinokiMap,
+    trayHinokiNormal,
     walnutMap,
     walnutNormal,
     brassMap,
@@ -201,6 +219,7 @@ function heightToColoredAlbedo(
   lightRgb: [number, number, number],
   repX: number,
   repY: number,
+  aniso = 16,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -221,7 +240,10 @@ function heightToColoredAlbedo(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = aniso;
   tex.repeat.set(repX, repY);
   return tex;
 }
@@ -267,6 +289,7 @@ function heightToNormalTexture(
   strength: number,
   repX: number,
   repY: number,
+  aniso = 16,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -295,7 +318,10 @@ function heightToNormalTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = aniso;
   tex.repeat.set(repX, repY);
   return tex;
 }
@@ -307,6 +333,7 @@ function heightToRoughnessTexture(
   maxR: number,
   repX: number,
   repY: number,
+  aniso = 16,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -326,7 +353,10 @@ function heightToRoughnessTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = aniso;
   tex.repeat.set(repX, repY);
   return tex;
 }

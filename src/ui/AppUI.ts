@@ -121,9 +121,13 @@ export class AppUI {
   private menuCategoryFilter: DrinkCategory | 'all' = 'all';
   private onboardingStep = 0;
 
-  // 360° Showcase Mode State
+  // 360° Showcase Mode State (Interactive 1-Finger Free Orbit + Clean Photo Mode)
   private showcaseActive = false;
   private showcaseWasPreview = false;
+  private showcaseOrbiting = false;
+  private showcaseLastX = 0;
+  private showcaseLastY = 0;
+  private showcasePhotoClean = false;
 
   // Swipe-to-Serve, W-Whisk, Spiral Bloom & Interactive Pitcher Wiggle Tracking
   private swipeStartX = 0;
@@ -180,9 +184,15 @@ export class AppUI {
       this.controller.setHold(true);
     });
 
-    // Direct 3D Counter Interaction: Hold + W-Whisk / Spiral Bloom / Wiggle OR Swipe Right on Stage 4!
+    // Direct 3D Counter Interaction: Orbit in 360° Showcase OR Hold/Gesture/Swipe in Gameplay!
     sceneRoot.addEventListener('pointerdown', (e) => {
-      if (this.activeModal || this.showcaseActive) return;
+      if (this.activeModal) return;
+      if (this.showcaseActive) {
+        this.showcaseOrbiting = true;
+        this.showcaseLastX = e.clientX;
+        this.showcaseLastY = e.clientY;
+        return;
+      }
       e.preventDefault();
       if (this.controller.getStage() === 'garnish') {
         this.swipeTracking = true;
@@ -201,7 +211,16 @@ export class AppUI {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (this.activeModal || this.showcaseActive) return;
+      if (this.activeModal) return;
+      if (this.showcaseActive && this.showcaseOrbiting) {
+        const dx = e.clientX - this.showcaseLastX;
+        const dy = e.clientY - this.showcaseLastY;
+        this.showcaseLastX = e.clientX;
+        this.showcaseLastY = e.clientY;
+        this.scene.rotateShowcase(-dx * 0.011, dy * 0.0012);
+        return;
+      }
+      if (this.showcaseActive) return;
       const st = this.controller.getStage();
       if (this.gestureTracking) {
         const normX = Math.max(-1, Math.min(1, (e.clientX - this.pourTouchStartX) / 80));
@@ -226,6 +245,7 @@ export class AppUI {
     });
 
     const releaseHold = (e?: PointerEvent) => {
+      this.showcaseOrbiting = false;
       this.gestureTracking = false;
       if (this.swipeTracking && this.controller.getStage() === 'garnish') {
         const dx = e ? e.clientX - this.swipeStartX : 0;
@@ -289,6 +309,13 @@ export class AppUI {
     document.getElementById('btn-showcase-exit')!.addEventListener('click', () => {
       this.audio.playCeramicClink(0.7);
       this.exitShowcaseMode();
+    });
+
+    document.getElementById('btn-showcase-photo')!.addEventListener('click', () => {
+      this.audio.playCeramicClink(0.6);
+      this.showcasePhotoClean = !this.showcasePhotoClean;
+      this.showcaseOverlay.classList.toggle('photo-clean', this.showcasePhotoClean);
+      document.getElementById('btn-showcase-photo')!.textContent = this.showcasePhotoClean ? 'Show UI' : 'Hide UI';
     });
 
     document.getElementById('btn-showcase-share')!.addEventListener('click', async () => {
@@ -362,6 +389,10 @@ export class AppUI {
   public exitShowcaseMode(): void {
     if (!this.showcaseActive) return;
     this.showcaseActive = false;
+    this.showcaseOrbiting = false;
+    this.showcasePhotoClean = false;
+    this.showcaseOverlay.classList.remove('photo-clean');
+    document.getElementById('btn-showcase-photo')!.textContent = 'Hide UI';
     this.showcaseOverlay.classList.add('hidden');
     this.sceneRootEl.classList.remove('focus-bokeh');
     this.hudRoot.classList.remove('hud-hidden');
@@ -1133,10 +1164,11 @@ export class AppUI {
           this.audio.setVenueAmbience(idx);
           this.audio.playCoinTap(4);
           HapticsService.success();
+          this.closeModal();
+          this.scene.triggerVenueTour();
           this.toast(res.newlyUnlocked ? `Expanded to ${venue.name} (${venue.incomeMultiplier}x)!` : `Switched bar to ${venue.name}`);
-          this.renderVenuesModal();
           if (res.newlyUnlocked) {
-            await AdMobService.tryShowInterstitial(false);
+            window.setTimeout(() => void AdMobService.tryShowInterstitial(false), 2100);
           }
         }
       });

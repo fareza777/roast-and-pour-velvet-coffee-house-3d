@@ -235,13 +235,13 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
         float capMask = smoothstep(0.80, 0.95, h + (warp - 0.5) * 0.05);
         sideCol = mix(sideCol, uFoamColor, capMask * (uArtStyle > 2.5 && uArtStyle < 3.5 ? 0.28 : 0.92));
 
-        // Top meniscus: deep velvety hazelnut-espresso crema + fine micro-bubbles + crisp Halal Botanical Art
+        // Top meniscus: deep velvety hazelnut-espresso crema + smooth band-limited foam pores (ZERO pixel sparkle!)
         vec2 p = vTopUv;
         float rNorm = clamp(length(p), 0.0, 1.0);
         float cremaBorder = smoothstep(0.56, 0.98, rNorm);
         vec3 deepCanvas = mix(uBaseColor * 0.38, uMidColor * 0.62, 0.42);
         float tigerStripe = fbm(p * 6.5 + vec2(warp * 1.4, -warp * 0.9));
-        float microBubble = smoothstep(0.76, 0.95, hash21(floor(p * 38.0))) * 0.14;
+        float microBubble = smoothstep(0.64, 0.86, noise2D(p * 26.0)) * 0.12;
         vec3 cremaCanvas = mix(deepCanvas, uMidColor * 0.78, tigerStripe * 0.38 + microBubble);
         cremaCanvas = mix(cremaCanvas, uBaseColor * 0.34, cremaBorder * 0.62);
 
@@ -274,18 +274,21 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
           }
           float impactRing = smoothstep(0.15, 0.03, abs(rNorm - fract(uTime * 1.9) * 0.62)) * uPouring * 0.40;
           vec3 foamInk = mix(uFoamColor, vec3(1.0, 0.988, 0.96), 0.62);
-          topCol = mix(cremaCanvas, foamInk, clamp(smoothstep(0.10, 0.46, artMask) * 0.98 + impactRing, 0.0, 1.0));
+          // Screen-space derivative anti-aliasing (fwidth) for butter-smooth razor-crisp Latte Art edges!
+          float aa = clamp(fwidth(artMask) * 1.45, 0.022, 0.16);
+          float artBlend = smoothstep(0.28 - aa, 0.28 + aa, artMask);
+          topCol = mix(cremaCanvas, foamInk, clamp(artBlend * 0.98 + impactRing, 0.0, 1.0));
         }
 
         float wetRimGlint = smoothstep(0.86, 0.99, rNorm) * 0.18;
         topCol += vec3(1.0, 0.96, 0.88) * wetRimGlint;
 
         if (uGarnishAmount > 0.01 && vIsTop > 0.1) {
-          float speck = hash21(floor(vTopUv * 46.0));
+          float speck = noise2D(vTopUv * 34.0);
           float cluster = fbm(vTopUv * 7.2);
-          float dustMask = smoothstep(0.42 - uGarnishAmount * 0.38, 0.80, speck * 0.6 + cluster * 0.68)
+          float dustMask = smoothstep(0.42 - uGarnishAmount * 0.36, 0.78, speck * 0.55 + cluster * 0.68)
             * (1.0 - smoothstep(0.56, 0.94, rNorm)) * uGarnishAmount;
-          topCol = mix(topCol, uGarnishColor, dustMask * 0.95);
+          topCol = mix(topCol, uGarnishColor, dustMask * 0.94);
         }
 
         vec3 albedo = mix(sideCol, topCol, vIsTop);
@@ -351,15 +354,20 @@ export function createBorosilicateGlassMaterial(isSmoked = false): THREE.ShaderM
         vec3 V = normalize(vViewDir);
         float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
 
-        // Optical Schlick-style Fresnel: ultra-clear center, crisp sculpted glass walls at grazing angles!
+        // Optical Schlick-style Fresnel + Toksvig Specular Anti-Aliasing (ZERO jagged shimmer on glass flutes!)
+        float nGrad = length(fwidth(N));
+        float specExp1 = mix(78.0, 18.0, clamp(nGrad * 5.0, 0.0, 1.0));
+        float specExp2 = mix(42.0, 14.0, clamp(nGrad * 5.0, 0.0, 1.0));
+        float specAA = 1.0 / (1.0 + nGrad * 4.2);
+
         float fresnel = pow(1.0 - ndotv, 2.5);
-        float sharpEdge = pow(1.0 - ndotv, 5.5);
+        float sharpEdge = pow(1.0 - ndotv, 5.2) * specAA;
 
         // Twin architectural window-reflection vertical bands on curved borosilicate wall
         vec3 L1 = normalize(vec3(0.68, 0.55, 0.52));
         vec3 L2 = normalize(vec3(-0.75, 0.35, 0.45));
-        float spec1 = pow(max(0.0, dot(N, normalize(L1 + V))), 96.0) * 0.72;
-        float spec2 = pow(max(0.0, dot(N, normalize(L2 + V))), 48.0) * 0.24;
+        float spec1 = pow(max(0.0, dot(N, normalize(L1 + V))), specExp1) * 0.66 * specAA;
+        float spec2 = pow(max(0.0, dot(N, normalize(L2 + V))), specExp2) * 0.22 * specAA;
 
         // Subtle glass thickness glow at base & upper drinking rim
         float bottomThick = smoothstep(0.025, 0.0, vLocalPos.y) * 0.22;

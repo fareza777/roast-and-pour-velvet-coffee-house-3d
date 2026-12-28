@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import type { DrinkRecipe, VenueDef } from '../data/gameCatalog';
 import type { ThemeMode } from '../state/SaveManager';
 import {
@@ -81,8 +83,8 @@ const DRIP_GRILLE_TOP_Y = 0.1105; // Flush atop EM_Grille (top = 0.110)
  */
 class DynamicPourRibbon {
   public readonly mesh: THREE.Mesh;
-  private readonly rings = 24;
-  private readonly radSegs = 12;
+  private readonly rings = 28;
+  private readonly radSegs = 16;
   private readonly posAttr: THREE.BufferAttribute;
   private readonly normAttr: THREE.BufferAttribute;
   private readonly tmpP = new THREE.Vector3();
@@ -206,6 +208,7 @@ export class CafeScene {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloomPass: UnrealBloomPass;
+  private smaaPass: SMAAPass;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private clock = new THREE.Clock();
@@ -327,7 +330,7 @@ export class CafeScene {
   private particles: ParticleItem[] = [];
   private coinMeshes: ParticleItem[] = [];
 
-  // Camera Choreography + Bullseye Micro-Zoom + 360 Showcase Turntable
+  // Camera Choreography + Bullseye Micro-Zoom + Interactive 360° Showcase + Venue Tour
   private camPosTarget = new THREE.Vector3(-0.36, 0.44, 1.15);
   private camLookCurrent = new THREE.Vector3(-0.42, 0.21, -0.04);
   private camLookTarget = new THREE.Vector3(-0.42, 0.21, -0.04);
@@ -335,6 +338,9 @@ export class CafeScene {
   private bullseyeZoomActive = false;
   private showcaseMode = false;
   private showcaseAngle = 0;
+  private showcaseElev = 0.29;
+  private showcaseAutoPaused = 0;
+  private venueTourT = -1;
   private hitStopTimer = 0;
 
   // Interactive Gesture State (Pitcher Wiggle, Chasen W-Whisk, Spiral Bloom, Latte Pattern)
@@ -376,7 +382,6 @@ export class CafeScene {
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.pbrSet = createProceduralPBRTextures();
 
     const initW = container.clientWidth || window.innerWidth;
     const initH = Math.max(1, container.clientHeight || window.innerHeight);
@@ -386,8 +391,10 @@ export class CafeScene {
       powerPreference: 'high-performance',
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(initW, initH);
+    this.pbrSet = createProceduralPBRTextures(this.renderer.capabilities.getMaxAnisotropy());
     // AgX Photographic Tone Mapping: preserves calm creamy ivory highlights & pale hinoki wood
     // WITHOUT ACES's neon-orange saturation clip!
     this.renderer.toneMapping = THREE.AgXToneMapping;
@@ -407,11 +414,18 @@ export class CafeScene {
     this.camera.position.copy(this.camPosTarget);
     this.camera.lookAt(this.camLookCurrent);
 
-    // Clean Single-Pass Linear -> AgX Post Pipeline:
-    // Bloom is STRICTLY DISABLED in Light Mode (ZERO blinding glare flares on metal/ceramic!)
-    // and whispers softly ONLY on warm pendant bulbs in Dark Mode!
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // AAA Zero-Jaggy Post Pipeline:
+    // 1. Hardware WebGL2 Multisampled HDR RenderTarget (4x–8x MSAA! Fixes EffectComposer's default 0x MSAA jaggies!)
+    // 2. Selective Dark-Mode Bloom (disabled in sunlit Light Mode)
+    // 3. AgX Photographic Tone Mapping + sRGB OutputPass
+    // 4. Subpixel Morphological Anti-Aliasing (SMAAPass) for butter-smooth specular/shader silhouettes!
+    const msaaSamples = Math.min(8, this.renderer.capabilities.maxSamples || 4);
+    const msaaTarget = new THREE.WebGLRenderTarget(initW * dpr, initH * dpr, {
+      type: THREE.HalfFloatType,
+      samples: msaaSamples,
+    });
+    this.composer = new EffectComposer(this.renderer, msaaTarget);
+    this.composer.setPixelRatio(dpr);
     this.composer.setSize(initW, initH);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
@@ -423,6 +437,8 @@ export class CafeScene {
     this.bloomPass.enabled = false;
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
+    this.smaaPass = new SMAAPass();
+    this.composer.addPass(this.smaaPass);
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.buildHighContrastStudioEnvironments();
@@ -437,14 +453,15 @@ export class CafeScene {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 0.6;
-    this.sunLight.shadow.camera.far = 6.2;
-    this.sunLight.shadow.camera.left = -1.55;
-    this.sunLight.shadow.camera.right = 1.55;
-    this.sunLight.shadow.camera.top = 1.55;
-    this.sunLight.shadow.camera.bottom = -0.95;
-    this.sunLight.shadow.bias = -0.00018;
-    this.sunLight.shadow.normalBias = 0.022;
-    this.sunLight.shadow.radius = 2.6;
+    this.sunLight.shadow.camera.far = 5.6;
+    // Tightened shadow frustum around the playable bar (+35% sharper soft shadow texel density, ZERO sawtooth!)
+    this.sunLight.shadow.camera.left = -1.30;
+    this.sunLight.shadow.camera.right = 1.30;
+    this.sunLight.shadow.camera.top = 1.30;
+    this.sunLight.shadow.camera.bottom = -0.60;
+    this.sunLight.shadow.bias = -0.00014;
+    this.sunLight.shadow.normalBias = 0.018;
+    this.sunLight.shadow.radius = 2.8;
     this.scene.add(this.sunLight);
 
     // Venetian-Blind Dappled Morning Sunlight Gobo Projection (matches splash_velvet_coffee.jpg diagonal light stripes!)
@@ -762,18 +779,18 @@ export class CafeScene {
     });
     const groundsMat = new THREE.MeshStandardMaterial({ color: '#2F1508', roughness: 0.92 });
 
-    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.039, 0.044, 28), brassMat);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0045, 10, 28), steelMat);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.039, 0.044, 48), brassMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0045, 16, 48), steelMat);
     rim.rotation.x = Math.PI * 0.5;
     rim.position.y = 0.022;
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.016, 0.135, 18), walnutMat);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.016, 0.135, 32), walnutMat);
     handle.rotation.x = Math.PI * 0.5;
     handle.position.set(0, 0.004, 0.098);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.034, 14), steelMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.034, 24), steelMat);
     neck.rotation.x = Math.PI * 0.5;
     neck.position.set(0, 0.004, 0.048);
 
-    this.groundsMoundMesh = new THREE.Mesh(new THREE.ConeGeometry(0.037, 0.034, 24), groundsMat);
+    this.groundsMoundMesh = new THREE.Mesh(new THREE.ConeGeometry(0.037, 0.034, 36), groundsMat);
     this.groundsMoundMesh.position.y = 0.014;
     this.groundsMoundMesh.scale.set(1, 0.05, 1);
 
@@ -800,7 +817,7 @@ export class CafeScene {
     pts.push(new THREE.Vector2(0.46, 1.0));
     pts.push(new THREE.Vector2(0.20, 1.0));
     pts.push(new THREE.Vector2(0.001, 1.0));
-    const geo = new THREE.LatheGeometry(pts, 36);
+    const geo = new THREE.LatheGeometry(pts, 56);
     geo.computeVertexNormals();
     return geo;
   }
@@ -955,15 +972,17 @@ export class CafeScene {
   }
 
   private buildIceCubes(): void {
-    const iceGeo = new THREE.BoxGeometry(1, 1, 1); // Unit box scaled dynamically to fit each vessel cavity!
+    // Beveled RoundedBox crystal ice cubes (silky rounded specular chamfers, ZERO harsh sharp cube corners!)
+    const iceGeo = new RoundedBoxGeometry(1, 1, 1, 3, 0.18);
     const iceMat = new THREE.MeshPhysicalMaterial({
-      color: '#EAF6FF',
-      roughness: 0.08,
+      color: '#ECF7FF',
+      roughness: 0.06,
       metalness: 0.02,
       transparent: true,
-      opacity: 0.72,
-      clearcoat: 0.72,
-      envMapIntensity: 0.92,
+      opacity: 0.76,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 0.96,
       depthWrite: false,
     });
     const unitOffsets: Array<[number, number]> = [
@@ -1316,9 +1335,10 @@ export class CafeScene {
 
             if (kind === 'hinoki' || kind === 'hinoki_dark') {
               const isBigSlab = obj.name.startsWith('Counter_Slab');
-              m.map = isBigSlab ? this.pbrSet.counterHinokiMap : this.pbrSet.hinokiMap;
-              m.normalMap = isBigSlab ? this.pbrSet.counterHinokiNormal : this.pbrSet.hinokiNormal;
-              m.normalScale = new THREE.Vector2(isBigSlab ? 0.36 : 0.28, isBigSlab ? 0.36 : 0.28);
+              const isTrayWood = obj.name.startsWith('ST_Board') || obj.name.startsWith('ST_Lip');
+              m.map = isBigSlab ? this.pbrSet.counterHinokiMap : isTrayWood ? this.pbrSet.trayHinokiMap : this.pbrSet.hinokiMap;
+              m.normalMap = isBigSlab ? this.pbrSet.counterHinokiNormal : isTrayWood ? this.pbrSet.trayHinokiNormal : this.pbrSet.hinokiNormal;
+              m.normalScale = new THREE.Vector2(isBigSlab ? 0.36 : isTrayWood ? 0.20 : 0.28, isBigSlab ? 0.36 : isTrayWood ? 0.20 : 0.28);
               m.roughnessMap = isBigSlab ? this.pbrSet.counterHinokiRoughness : this.pbrSet.hinokiRoughness;
             } else if (kind === 'walnut') {
               m.map = this.pbrSet.walnutMap;
@@ -1562,6 +1582,17 @@ export class CafeScene {
     }
   }
 
+  public rotateShowcase(deltaAzimuth: number, deltaElev = 0): void {
+    if (!this.showcaseMode) return;
+    this.showcaseAngle += deltaAzimuth;
+    this.showcaseElev = THREE.MathUtils.clamp(this.showcaseElev + deltaElev, 0.16, 0.48);
+    this.showcaseAutoPaused = 2.6;
+  }
+
+  public triggerVenueTour(): void {
+    this.venueTourT = 0;
+  }
+
   public setShowcaseMode(enabled: boolean, previewDrink?: DrinkRecipe): void {
     if (enabled && previewDrink) {
       this.loadDrinkOrder(previewDrink);
@@ -1579,6 +1610,8 @@ export class CafeScene {
     if (enabled) {
       this.mountVesselOnDripTray(false);
       this.showcaseAngle = 0.28;
+      this.showcaseElev = 0.29;
+      this.showcaseAutoPaused = 0;
       this.trayGroup.position.set(0.0, 0.0, 0.26);
       this.pourPitcherGroup.visible = false;
       this.bambooWhiskGroup.visible = false;
@@ -2063,11 +2096,15 @@ export class CafeScene {
   private handleResize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = w / h;
     this.updateResponsiveFov();
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    this.composer.setPixelRatio(dpr);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w, h);
+    this.smaaPass.setSize(w * dpr, h * dpr);
   };
 
   private startLoop(): void {
@@ -2124,19 +2161,29 @@ export class CafeScene {
       this.botanicalNodes[i].rotation.z = Math.sin(t * 1.15 + i * 0.9) * 0.036;
     }
 
-    // 2. Camera Choreography
+    // 2. Camera Choreography (Interactive 360° Orbit + Venue Architectural Tour + Gameplay Framing)
     const camLerp = 1 - Math.exp(-6.2 * dt);
     if (this.showcaseMode) {
-      this.showcaseAngle += dt * 0.52;
+      if (this.showcaseAutoPaused > 0) this.showcaseAutoPaused -= dt;
+      else this.showcaseAngle += dt * 0.42;
       const r = 0.54;
       const desiredPos = new THREE.Vector3(
         -0.02 + Math.sin(this.showcaseAngle) * r,
-        0.29,
+        this.showcaseElev,
         0.26 + Math.cos(this.showcaseAngle) * r,
       );
       this.camera.position.lerp(desiredPos, camLerp);
       this.camLookCurrent.lerp(new THREE.Vector3(-0.02, TRAY_COASTER_TOP_Y + cupRimLocal * 0.55, 0.26), camLerp);
       this.camera.lookAt(this.camLookCurrent);
+    } else if (this.venueTourT >= 0) {
+      this.venueTourT += dt * 0.52;
+      const s = Math.sin(Math.min(1, this.venueTourT) * Math.PI);
+      const sweepX = THREE.MathUtils.lerp(-0.82, 0.72, Math.min(1, this.venueTourT));
+      const tourPos = new THREE.Vector3(sweepX, 0.62 + s * 0.14, 1.56);
+      this.camera.position.lerp(tourPos, 1 - Math.exp(-4.8 * dt));
+      this.camLookCurrent.lerp(new THREE.Vector3(sweepX * 0.25, 0.42, -0.35), 1 - Math.exp(-4.8 * dt));
+      this.camera.lookAt(this.camLookCurrent);
+      if (this.venueTourT >= 1.0) this.venueTourT = -1;
     } else {
       const targetPos = this.camPosTarget.clone();
       if (this.bullseyeZoomActive) targetPos.z -= 0.070;

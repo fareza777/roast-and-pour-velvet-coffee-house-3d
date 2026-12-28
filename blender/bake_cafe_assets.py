@@ -247,7 +247,7 @@ def add_lathe(name, profile_rz, loc, mat, segs=36, flutes=0, flute_amp=0.0, pare
     mesh = bpy.data.meshes.new(name)
     bm = bmesh.new()
     rings = []
-    actual_segs = max(segs, flutes * 4) if flutes > 0 else segs
+    actual_segs = max(segs, flutes * 6) if flutes > 0 else segs
     for (r, z) in profile_rz:
         ring = []
         for i in range(actual_segs):
@@ -295,8 +295,8 @@ def add_handle_curve(name, p0, p1, p2, p3, radius, mat, parent=None):
     curve_data = bpy.data.curves.new(name + "_curve", type='CURVE')
     curve_data.dimensions = '3D'
     curve_data.bevel_depth = radius
-    curve_data.bevel_resolution = 4
-    curve_data.resolution_u = 14
+    curve_data.bevel_resolution = 7
+    curve_data.resolution_u = 22
     spline = curve_data.splines.new('BEZIER')
     spline.bezier_points.add(1)
     bp0, bp1 = spline.bezier_points[0], spline.bezier_points[1]
@@ -534,16 +534,16 @@ def build_burr_grinder(mats):
     bpy.context.collection.objects.link(root)
     objs = [root]
     objs.append(add_box("BG_Base", (0.20, 0.26, 0.045), (0, 0, 0.0225), mats["hinoki_dark"], bevel=0.008, parent=root))
-    objs.append(add_cyl("BG_Column", 0.072, 0.24, (0, 0.03, 0.16), mats["ceramic_white"], segs=32, bevel=0.006, parent=root))
-    objs.append(add_cyl("BG_BrassCollar", 0.078, 0.042, (0, 0.03, 0.285), mats["brass"], segs=36, bevel=0.003, parent=root))
+    objs.append(add_cyl("BG_Column", 0.072, 0.24, (0, 0.03, 0.16), mats["ceramic_white"], segs=56, bevel=0.006, parent=root))
+    objs.append(add_cyl("BG_BrassCollar", 0.078, 0.042, (0, 0.03, 0.285), mats["brass"], segs=56, bevel=0.003, parent=root))
     objs.append(add_box("BG_Chute", (0.045, 0.09, 0.055), (0, -0.055, 0.23), mats["chrome"], bevel=0.005, rot=(math.radians(24), 0, 0), parent=root))
     objs.append(add_box("BG_Fork", (0.075, 0.09, 0.012), (0, -0.08, 0.115), mats["brass"], bevel=0.003, parent=root))
     hopper_p = [(0.042, 0.0), (0.046, 0.03), (0.086, 0.14), (0.092, 0.22), (0.088, 0.225), (0.084, 0.225), (0.080, 0.14), (0.038, 0.03)]
-    objs.append(add_lathe("BG_GlassHopper", hopper_p, (0, 0.03, 0.305), mats["glass_smoked"], segs=32, parent=root))
-    objs.append(add_cyl("BG_Lid", 0.095, 0.016, (0, 0.03, 0.532), mats["hinoki"], segs=32, bevel=0.004, parent=root))
-    objs.append(add_cyl("BG_LidKnob", 0.020, 0.022, (0, 0.03, 0.550), mats["brass"], segs=24, bevel=0.004, parent=root))
+    objs.append(add_lathe("BG_GlassHopper", hopper_p, (0, 0.03, 0.305), mats["glass_smoked"], segs=56, parent=root))
+    objs.append(add_cyl("BG_Lid", 0.095, 0.016, (0, 0.03, 0.532), mats["hinoki"], segs=56, bevel=0.004, parent=root))
+    objs.append(add_cyl("BG_LidKnob", 0.020, 0.022, (0, 0.03, 0.550), mats["brass"], segs=36, bevel=0.004, parent=root))
     bean_heap_p = [(0.031, 0.0), (0.060, 0.092), (0.064, 0.135), (0.044, 0.156), (0.001, 0.164)]
-    objs.append(add_lathe("BG_BeanMass", bean_heap_p, (0, 0.03, 0.318), mats["coffee_bean"], segs=28, parent=root))
+    objs.append(add_lathe("BG_BeanMass", bean_heap_p, (0, 0.03, 0.318), mats["coffee_bean"], segs=48, parent=root))
     return root, objs
 
 
@@ -819,20 +819,20 @@ def build_all_52_vessels(mats):
 
         prof, bounds = build_vessel_profile(vh, vr_bot, vr_mid, vr_top, wall, style_curve)
         z_off = 0.008 if has_saucer else 0.0
-        all_objs.append(add_lathe(f"{vessel_id}_body", prof, (0, 0, z_off), mat, segs=32, flutes=v_flutes, flute_amp=0.032 if v_flutes > 0 else 0.0, parent=v_parent))
+        all_objs.append(add_lathe(f"{vessel_id}_body", prof, (0, 0, z_off), mat, segs=56, flutes=v_flutes, flute_amp=0.024 if v_flutes > 0 else 0.0, parent=v_parent))
         # Hollow lathed gold lip ring (NEVER a solid capped cylinder that seals off or z-fights with latte art!)
         if idx % 4 == 0:
             r_out = vr_top + 0.0012
             r_in = max(0.006, vr_top - wall - 0.0004)
             ring_p = [(r_in, -0.0022), (r_out, -0.0022), (r_out, 0.0016), (r_in, 0.0016), (r_in, -0.0022)]
-            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh), mats["brass"], segs=32, parent=v_parent))
+            all_objs.append(add_lathe(f"{vessel_id}_brass_rim", ring_p, (0, 0, z_off + vh), mats["brass"], segs=56, parent=v_parent))
         if has_handle:
             h_mat = mats["brass"] if (is_glass and idx % 2 == 0) else mat
             all_objs.append(add_handle_curve(f"{vessel_id}_handle", Vector((vr_top * 0.94, 0, z_off + vh * 0.78)), Vector((vr_top + 0.030, 0, z_off + vh * 0.82)), Vector((vr_mid + 0.026, 0, z_off + vh * 0.34)), Vector((vr_mid * 0.94, 0, z_off + vh * 0.30)), 0.0045, h_mat, parent=v_parent))
         if has_saucer:
             s_mat = mats["brass"] if (idx % 3 == 1) else mat
             saucer_p = [(vr_bot * 1.15, 0.0), (vr_top * 1.48, 0.008), (vr_top * 1.54, 0.013), (vr_top * 1.46, 0.013), (vr_bot * 1.05, 0.007), (0.001, 0.006)]
-            all_objs.append(add_lathe(f"{vessel_id}_saucer", saucer_p, (0, 0, 0), s_mat, segs=28, parent=v_parent))
+            all_objs.append(add_lathe(f"{vessel_id}_saucer", saucer_p, (0, 0, 0), s_mat, segs=56, parent=v_parent))
             bounds["liquidBottom"] = round(bounds["liquidBottom"] + 0.008, 4)
             bounds["liquidTop"] = round(bounds["liquidTop"] + 0.008, 4)
             bounds["height"] = round(bounds["height"] + 0.008, 4)
