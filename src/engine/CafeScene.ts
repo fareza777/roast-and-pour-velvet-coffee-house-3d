@@ -74,6 +74,7 @@ const GARNISH_HEX: Record<string, string> = {
 
 const VESSEL_BASE_SCALE = 1.18;
 const MAX_VESSEL_WORLD_HEIGHT = 0.158; // Guaranteed >= 2.0cm visible espresso stream gap below portafilter spouts for all 52 vessels!
+const TRAY_COASTER_X = -0.032; // Shifted cleanly left so even widest saucers clear the folded linen napkin by +27mm!
 const TRAY_COASTER_TOP_Y = 0.0164; // Flush atop ST_Coaster (top = 0.0162)
 const DRIP_GRILLE_TOP_Y = 0.1105; // Flush atop EM_Grille (top = 0.110)
 
@@ -251,6 +252,7 @@ export class CafeScene {
   private espressoGroup = new THREE.Group();
   private grinderGroup = new THREE.Group();
   private grinderBeansMesh: THREE.Object3D | null = null;
+  private grinderBeansBaseY = 0.318;
   private matchaGroup = new THREE.Group();
   private kettleGroup = new THREE.Group();
   private coldBrewGroup = new THREE.Group();
@@ -325,8 +327,16 @@ export class CafeScene {
   private splashRingMesh: THREE.Mesh;
   private splashRingT = -1;
 
-  // Ice Cube Physics & Particle VFX Pool
+  // Ice Cube Physics, Halal Affogato Gelato Scoop & Particle VFX Pool
   private iceCubes: IceCubeState[] = [];
+  private gelatoScoopGroup = new THREE.Group();
+  private gelatoMainMat!: THREE.MeshStandardMaterial;
+  private gelatoSpeckMat!: THREE.MeshStandardMaterial;
+  private isCurrentAffogato = false;
+  private gelatoActive = false;
+  private gelatoY = 0.2;
+  private gelatoVy = 0;
+  private gelatoRadius = 0.022;
   private particles: ParticleItem[] = [];
   private coinMeshes: ParticleItem[] = [];
 
@@ -527,7 +537,7 @@ export class CafeScene {
       }),
     );
     this.causticsMesh.rotation.x = -Math.PI * 0.5;
-    this.causticsMesh.position.set(-0.02, TRAY_COASTER_TOP_Y + 0.0012, 0.0);
+    this.causticsMesh.position.set(TRAY_COASTER_X, TRAY_COASTER_TOP_Y + 0.0012, 0.0);
     this.causticsMesh.renderOrder = 1;
     this.trayGroup.add(this.causticsMesh);
 
@@ -607,7 +617,7 @@ export class CafeScene {
 
     // Grounding Contact Shadows (polygonOffset eliminates z-fighting with counter/tray/grille!)
     this.trayCupShadow = this.makeContactShadow(0.13, 0.13, 0.52);
-    this.trayCupShadow.position.set(-0.02, TRAY_COASTER_TOP_Y + 0.0006, 0.0);
+    this.trayCupShadow.position.set(TRAY_COASTER_X, TRAY_COASTER_TOP_Y + 0.0006, 0.0);
     this.trayGroup.add(this.trayCupShadow);
 
     const trayShadow = this.makeContactShadow(0.35, 0.26, 0.62);
@@ -619,7 +629,7 @@ export class CafeScene {
     this.dripCupShadow.visible = false;
     this.scene.add(this.dripCupShadow);
 
-    this.activeVesselWrapper.position.set(-0.02, TRAY_COASTER_TOP_Y, 0.0);
+    this.activeVesselWrapper.position.set(TRAY_COASTER_X, TRAY_COASTER_TOP_Y, 0.0);
     this.activeVesselWrapper.add(this.liquidMesh);
     this.activeVesselWrapper.add(this.condensationGroup);
     this.trayGroup.add(this.activeVesselWrapper);
@@ -1017,6 +1027,37 @@ export class CafeScene {
         active: false,
       });
     }
+
+    // Sculpted Artisanal Halal Gelato Scoop for Affogato coupe drinks (plump dome + ruffled scoop skirt + crushed garnish specks!)
+    this.gelatoMainMat = new THREE.MeshStandardMaterial({
+      color: '#FFF5DE',
+      roughness: 0.52,
+      metalness: 0.0,
+      envMapIntensity: 0.42,
+    });
+    this.gelatoSpeckMat = new THREE.MeshStandardMaterial({
+      color: '#5B8C38',
+      roughness: 0.65,
+    });
+    const scoopDome = new THREE.Mesh(new THREE.SphereGeometry(1.0, 28, 22), this.gelatoMainMat);
+    scoopDome.scale.set(1.0, 0.86, 1.0);
+    const scoopSkirt = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.23, 12, 28), this.gelatoMainMat);
+    scoopSkirt.rotation.x = Math.PI * 0.5;
+    scoopSkirt.position.y = -0.22;
+    this.gelatoScoopGroup.add(scoopDome, scoopSkirt);
+    const speckGeo = new THREE.DodecahedronGeometry(0.085, 0);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.35;
+      const elev = 0.28 + (i % 4) * 0.16;
+      const rRing = Math.cos(elev) * 0.94;
+      const sp = new THREE.Mesh(speckGeo, this.gelatoSpeckMat);
+      sp.position.set(Math.cos(a) * rRing, Math.sin(elev) * 0.82, Math.sin(a) * rRing);
+      sp.rotation.set(i * 0.7, i * 1.1, 0);
+      this.gelatoScoopGroup.add(sp);
+    }
+    this.gelatoScoopGroup.renderOrder = 3;
+    this.gelatoScoopGroup.visible = false;
+    this.activeVesselWrapper.add(this.gelatoScoopGroup);
   }
 
   private buildParticlePools(): void {
@@ -1164,6 +1205,7 @@ export class CafeScene {
         s.position.set(0, 0.002, 0);
         this.grinderGroup.add(s);
         this.grinderBeansMesh = g.getObjectByName('BG_BeanMass') ?? null;
+        if (this.grinderBeansMesh) this.grinderBeansBaseY = this.grinderBeansMesh.position.y;
         this.grinderForkObj = g.getObjectByName('BG_Fork') ?? null;
         this.grinderChuteObj = g.getObjectByName('BG_Chute') ?? null;
       }],
@@ -1595,7 +1637,7 @@ export class CafeScene {
       if (this.activeVesselWrapper.parent !== this.trayGroup) {
         this.trayGroup.add(this.activeVesselWrapper);
       }
-      this.activeVesselWrapper.position.set(-0.02, TRAY_COASTER_TOP_Y, 0.0);
+      this.activeVesselWrapper.position.set(TRAY_COASTER_X, TRAY_COASTER_TOP_Y, 0.0);
       this.dripCupShadow.visible = false;
       this.trayCupShadow.visible = true;
     }
@@ -1680,6 +1722,26 @@ export class CafeScene {
     this.groundsStreamMesh.visible = false;
     this.pourRibbon.mesh.visible = false;
     this.groundsMoundMesh.scale.set(1, 0.05, 1);
+    if (this.grinderBeansMesh) this.grinderBeansMesh.position.y = this.grinderBeansBaseY;
+    // Dynamic Roast-Profile Grounds Color (Matcha Emerald, Light Cinnamon, Medium Chestnut, Dark Espresso!)
+    const groundPrimary = drink.category === 'matcha_tea'
+      ? '#36822A'
+      : drink.roast === 'light'
+        ? '#6B3D1C'
+        : drink.roast === 'medium'
+          ? '#44210D'
+          : '#240F05';
+    const groundStripe = drink.category === 'matcha_tea'
+      ? '#5BB248'
+      : drink.roast === 'light'
+        ? '#8E582C'
+        : drink.roast === 'medium'
+          ? '#653518'
+          : '#3F1D0B';
+    (this.groundsMoundMesh.material as THREE.MeshStandardMaterial).color.set(groundPrimary);
+    const gsMat = this.groundsStreamMesh.material as THREE.ShaderMaterial;
+    gsMat.uniforms.uPrimaryColor.value.set(groundPrimary);
+    gsMat.uniforms.uStripeColor.value.set(groundStripe);
     this.heroPortafilterGroup.position.copy(this.grinderForkPos);
     this.heroPortafilterGroup.rotation.set(0, 0.26, 0);
     this.trayGroup.position.set(0.0, 0.0, 0.26);
@@ -1719,8 +1781,8 @@ export class CafeScene {
     }
 
     // Exact-Cavity Unit-Radius Liquid Uniforms: vessels_meta already stores exact inner cavity radius minus margin,
-    // so ceramic cups hug the glazed inner wall seamlessly (0.985) with ZERO dark rim gap and ZERO outer wall clip!
-    const clearance = meta.isGlass ? 0.93 : 0.985;
+    // so glass vessels hug the borosilicate inner wall cleanly (0.975) and ceramic cups hug seamlessly (0.985)!
+    const clearance = meta.isGlass ? 0.975 : 0.985;
     const liqH = Math.max(0.036, (meta.liquidTop - meta.liquidBottom) * S);
     const rBot = Math.max(0.010, meta.radiusBottom * S * clearance);
     const rTop = Math.max(0.014, meta.radiusTop * S * clearance);
@@ -1785,8 +1847,19 @@ export class CafeScene {
       sp.visible = false;
     }
 
-    // Dynamically size & radially clamp floating crystal ice cubes (crisp sculptural chunks rising above meniscus!)
-    const safeMinR = Math.min(meta.radiusBottom, meta.radiusMid ?? meta.radiusBottom, meta.radiusTop) * S * 0.80;
+    // Dynamically size & radially clamp floating crystal ice cubes OR artisanal Halal Gelato Scoop for Affogatos!
+    this.isCurrentAffogato = drink.id.toLowerCase().includes('affogato');
+    this.gelatoActive = false;
+    this.gelatoScoopGroup.visible = false;
+    this.gelatoRadius = THREE.MathUtils.clamp(meta.radiusTop * S * 0.44, 0.017, 0.025);
+    this.gelatoScoopGroup.scale.setScalar(this.gelatoRadius);
+    const isPistachio = drink.id.toLowerCase().includes('pistachio') || drink.garnish === 'pistachio';
+    this.gelatoMainMat.color.set(isPistachio ? '#D6E6B8' : '#FFF5DF');
+    this.gelatoSpeckMat.color.set(isPistachio ? '#588E34' : '#3E2212');
+    this.gelatoY = topRimY + 0.12;
+    this.gelatoVy = 0;
+
+    const safeMinR = Math.min(meta.radiusBottom, meta.radiusMid ?? meta.radiusBottom, meta.radiusTop) * S * 0.82;
     const cubeSize = THREE.MathUtils.clamp(safeMinR * 0.56, 0.013, 0.019);
     const maxOffset = Math.max(0.002, safeMinR - cubeSize * 0.88);
     for (const ic of this.iceCubes) {
@@ -1993,11 +2066,26 @@ export class CafeScene {
   public dropSingleIceCube(index: number): void {
     if (!this.currentDrink?.isIced) return;
     this.condensationGroup.visible = true;
-    const ic = this.iceCubes[index];
-    if (!ic || ic.active) return;
     const meta = this.getCurrentMeta();
     const S = this.currentVesselScale;
     const topY = meta.height * S;
+    const liqSurfY = (meta.liquidBottom + (meta.liquidTop - meta.liquidBottom) * Math.max(0.25, this.fillLevel)) * S;
+
+    if (this.isCurrentAffogato) {
+      if (this.gelatoActive) return;
+      this.gelatoActive = true;
+      this.gelatoScoopGroup.visible = true;
+      this.gelatoY = topY + 0.11;
+      this.gelatoVy = -0.45;
+      this.gelatoScoopGroup.position.set(0, this.gelatoY, 0);
+      this.splashRingT = 0;
+      this.splashRingMesh.visible = true;
+      this.splashRingMesh.position.set(0, liqSurfY + 0.003, 0);
+      return;
+    }
+
+    const ic = this.iceCubes[index];
+    if (!ic || ic.active) return;
     ic.active = true;
     ic.mesh.visible = true;
     ic.y = topY + 0.12;
@@ -2006,7 +2094,6 @@ export class CafeScene {
 
     this.splashRingT = 0;
     this.splashRingMesh.visible = true;
-    const liqSurfY = (meta.liquidBottom + (meta.liquidTop - meta.liquidBottom) * Math.max(0.25, this.fillLevel)) * S;
     this.splashRingMesh.position.set(0, liqSurfY + 0.003, 0);
 
     this.activeVesselWrapper.getWorldPosition(this.tmpV1);
@@ -2022,6 +2109,10 @@ export class CafeScene {
   }
 
   public dropAllRemainingIceCubes(): void {
+    if (this.isCurrentAffogato) {
+      if (!this.gelatoActive) this.dropSingleIceCube(0);
+      return;
+    }
     for (let i = 0; i < this.iceCubes.length; i++) {
       if (!this.iceCubes[i].active) this.dropSingleIceCube(i);
     }
@@ -2125,7 +2216,13 @@ export class CafeScene {
       p.bounce = 0.0;
       p.mesh.visible = true;
       (p.mesh.material as THREE.MeshStandardMaterial).color.set(
-        this.currentDrink?.category === 'matcha_tea' ? '#368028' : '#2C1306',
+        this.currentDrink?.category === 'matcha_tea'
+          ? '#368028'
+          : this.currentDrink?.roast === 'light'
+            ? '#6B3D1C'
+            : this.currentDrink?.roast === 'medium'
+              ? '#44210D'
+              : '#240F05',
       );
       p.mesh.position.set(
         this.grinderForkPos.x + (Math.random() - 0.5) * 0.012,
@@ -2218,12 +2315,12 @@ export class CafeScene {
       else this.showcaseAngle += dt * 0.42;
       const r = 0.54;
       const desiredPos = new THREE.Vector3(
-        -0.02 + Math.sin(this.showcaseAngle) * r,
+        TRAY_COASTER_X + Math.sin(this.showcaseAngle) * r,
         this.showcaseElev,
         0.26 + Math.cos(this.showcaseAngle) * r,
       );
       this.camera.position.lerp(desiredPos, camLerp);
-      this.camLookCurrent.lerp(new THREE.Vector3(-0.02, TRAY_COASTER_TOP_Y + cupRimLocal * 0.55, 0.26), camLerp);
+      this.camLookCurrent.lerp(new THREE.Vector3(TRAY_COASTER_X, TRAY_COASTER_TOP_Y + cupRimLocal * 0.55, 0.26), camLerp);
       this.camera.lookAt(this.camLookCurrent);
     } else if (this.venueTourT >= 0) {
       this.venueTourT += dt * 0.52;
@@ -2264,7 +2361,10 @@ export class CafeScene {
     this.groundsStreamMesh.visible = grindingNow;
     if (grindingNow) {
       this.grinderGroup.position.x = -0.56 + Math.sin(t * 78) * 0.0024;
-      if (this.grinderBeansMesh) this.grinderBeansMesh.rotation.y += dt * 7.5;
+      if (this.grinderBeansMesh) {
+        this.grinderBeansMesh.rotation.y += dt * 7.5;
+        this.grinderBeansMesh.position.y = this.grinderBeansBaseY - this.grindProgress * 0.016;
+      }
       const basketTopY = this.grinderForkPos.y + 0.014;
       const streamH = Math.max(0.02, this.grinderChutePos.y - basketTopY);
       this.groundsStreamMesh.position.set(this.grinderForkPos.x, basketTopY, this.grinderForkPos.z);
@@ -2539,14 +2639,24 @@ export class CafeScene {
     );
     for (const sp of this.steamPlanes) sp.visible = this.steamMat.uniforms.uOpacity.value > 0.02;
 
-    // 9. Buoyant Crystal 3D Ice Cubes Rising Crisply Above Liquid Meniscus + Submerged Refraction!
+    // 9. Buoyant Crystal 3D Ice Cubes OR Velvety Halal Affogato Gelato Scoop!
     const activeIceCount = this.iceCubes.reduce((acc, ic) => acc + (ic.active ? 1 : 0), 0);
     this.liquidMat.uniforms.uIceSubmerged.value = THREE.MathUtils.lerp(
       this.liquidMat.uniforms.uIceSubmerged.value,
-      activeIceCount > 0 ? Math.min(1, activeIceCount / 3) : 0,
+      this.gelatoActive ? 0.35 : activeIceCount > 0 ? Math.min(1, activeIceCount / 3) : 0,
       0.12,
     );
     const surfaceLocalY = liqBottomLocal + (liqTopLocal - liqBottomLocal) * Math.max(0.18, this.fillLevel);
+    if (this.gelatoActive) {
+      const targetY = surfaceLocalY + this.gelatoRadius * 0.30 + Math.sin(t * 2.1) * 0.0014;
+      const force = (targetY - this.gelatoY) * 26.0 - this.gelatoVy * 4.5;
+      this.gelatoVy += force * dt;
+      this.gelatoY += this.gelatoVy * dt;
+      const minY = liqBottomLocal + this.gelatoRadius * 0.72;
+      const maxY = cupRimLocal + this.gelatoRadius * 0.24;
+      this.gelatoScoopGroup.position.set(0, THREE.MathUtils.clamp(this.gelatoY, minY, maxY), 0);
+      this.gelatoScoopGroup.rotation.y += dt * 0.16;
+    }
     for (const ic of this.iceCubes) {
       if (!ic.active) continue;
       // Float 38% proudly ABOVE the meniscus so glittering ice chunks look unmistakably crystalline like splash art!

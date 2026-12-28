@@ -148,7 +148,7 @@
     "liquidTop": 0.0947,
     "radiusBottom": 0.0273,
     "radiusTop": 0.048,
-    "radiusMid": 0.01,
+    "radiusMid": 0.0422,
     "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"
@@ -346,7 +346,7 @@
     "liquidTop": 0.104,
     "radiusBottom": 0.0267,
     "radiusTop": 0.0467,
-    "radiusMid": 0.01,
+    "radiusMid": 0.0411,
     "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"
@@ -544,7 +544,7 @@
     "liquidTop": 0.1133,
     "radiusBottom": 0.026,
     "radiusTop": 0.0455,
-    "radiusMid": 0.01,
+    "radiusMid": 0.04,
     "styleCurve": "coupe",
     "isGlass": true,
     "archetype": "affogato_coupe"

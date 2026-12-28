@@ -57,10 +57,12 @@ export function createLiquidShaderMaterial(): THREE.ShaderMaterial {
 
       float evalCavityRadius(float yN) {
         float y = clamp(yN, 0.0, 1.0);
-        if (y < 0.5) {
-          return mix(uRadiusBottom, uRadiusMid, y * 2.0);
-        }
-        return mix(uRadiusMid, uRadiusTop, (y - 0.5) * 2.0);
+        // Smooth quadratic Lagrange curve passing exactly through (0, rBot), (0.5, rMid), (1, rTop):
+        // hugs flared coupe bowls, Turkish hourglass waists, and rounded carafes seamlessly!
+        float b0 = (1.0 - y) * (1.0 - 2.0 * y);
+        float b1 = 4.0 * y * (1.0 - y);
+        float b2 = y * (2.0 * y - 1.0);
+        return max(0.008, b0 * uRadiusBottom + b1 * uRadiusMid + b2 * uRadiusTop);
       }
 
       void main() {

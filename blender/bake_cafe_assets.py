@@ -782,14 +782,14 @@ def build_serving_tray(mats):
     for sx in (-0.134, 0.134):
         for sy in (-0.094, 0.094):
             objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.0025, parent=root))
-    # Artisanal stoneware & brushed-brass inlaid coaster (top=0.0162 -> cup rests cleanly at 0.0164!)
-    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["ceramic_stone"], segs=56, bevel=0.0012, parent=root))
+    # Artisanal stoneware & brushed-brass inlaid coaster shifted cleanly left (-0.032) -> +27mm clear hinoki gap before linen napkin even for widest flat-white saucers!
+    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.032, 0.0, 0.0142), mats["ceramic_stone"], segs=56, bevel=0.0012, parent=root))
     coaster_ring_p = [(0.057, 0.0), (0.063, 0.0), (0.063, 0.0036), (0.058, 0.0036)]
-    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=56, parent=root, cap_bottom=False, close_profile=True))
-    # Neatly folded artisanal linen café napkin tucked gracefully under the brass tasting spoon!
-    objs.append(add_box("ST_Napkin", (0.056, 0.136, 0.0038), (0.090, 0.0, 0.0142), mats["linen"], bevel=0.0014, parent=root))
-    objs.append(add_box("ST_SpoonStem", (0.0055, 0.100, 0.0028), (0.090, 0.004, 0.0180), mats["brass"], bevel=0.001, parent=root))
-    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.0036, (0.090, -0.052, 0.0180), mats["brass"], segs=32, bevel=0.0012, parent=root))
+    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.032, 0.0, 0.0124), mats["brass"], segs=56, parent=root, cap_bottom=False, close_profile=True))
+    # Neatly folded artisanal linen café napkin tucked gracefully under the brass tasting spoon on right side (x=+0.098)!
+    objs.append(add_box("ST_Napkin", (0.046, 0.136, 0.0038), (0.098, 0.0, 0.0142), mats["linen"], bevel=0.0014, parent=root))
+    objs.append(add_box("ST_SpoonStem", (0.0055, 0.100, 0.0028), (0.098, 0.004, 0.0180), mats["brass"], bevel=0.001, parent=root))
+    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.0036, (0.098, -0.052, 0.0180), mats["brass"], segs=32, bevel=0.0012, parent=root))
     return root, objs
 
 
@@ -1066,15 +1066,19 @@ def build_all_52_vessels(mats):
         if has_saucer:
             s_mat = mats["brass"] if (idx % 3 == 1) else mat
             saucer_p = smooth_profile_catmull([
-                (vr_bot * 1.02, 0.0), (vr_bot * 1.18, 0.002), (vr_top * 1.46, 0.009),
-                (vr_top * 1.54, 0.014), (vr_top * 1.52, 0.016), (vr_top * 1.46, 0.015),
+                (vr_bot * 1.02, 0.0), (vr_bot * 1.18, 0.002), (vr_top * 1.36, 0.009),
+                (vr_top * 1.42, 0.014), (vr_top * 1.40, 0.016), (vr_top * 1.35, 0.015),
                 (vr_bot * 1.04, 0.008), (0.001, 0.007),
             ], 2)
             all_objs.append(add_lathe(f"{vessel_id}_saucer", saucer_p, (0, 0, 0), s_mat, segs=56, parent=v_parent))
             bounds["liquidBottom"] = round(bounds["liquidBottom"] + z_off, 4)
             bounds["liquidTop"] = round(bounds["liquidTop"] + z_off, 4)
             bounds["height"] = round(bounds["height"] + z_off, 4)
-        bounds["radiusMid"] = round(max(0.010, vr_mid - wall - 0.002), 4)
+        # Exact bowl mid-radius: coupe uses flared bowl belly curve (NEVER the 0.012 glass stem!), preventing mushroom-pinch!
+        if style_curve == "coupe":
+            bounds["radiusMid"] = round(bounds["radiusBottom"] * 0.28 + bounds["radiusTop"] * 0.72, 4)
+        else:
+            bounds["radiusMid"] = round(max(0.010, vr_mid - wall - 0.002), 4)
         bounds["styleCurve"] = style_curve
         bounds["isGlass"] = is_glass
         bounds["archetype"] = arch_name

@@ -23,6 +23,14 @@ export interface OrderTicketItem {
   totalDurationMs: number;
 }
 
+export interface ShiftCraftSummary {
+  totalCoins: number;
+  bullseyes: number;
+  silkySteams: number;
+  botanicalArt: number;
+  silkyGlides: number;
+}
+
 export interface CupServedEvent {
   drink: DrinkRecipe;
   coinsEarned: number;
@@ -46,6 +54,7 @@ export interface CupServedEvent {
   masteryPromoted: string | null;
   leveledUp: boolean;
   shiftCompleted: boolean;
+  shiftSummary: ShiftCraftSummary | null;
   completedContract: DailyContract | null;
 }
 
@@ -140,6 +149,10 @@ export class BaristaController {
   private morningRushCups = 0;
   private shiftCupIndex = 0;
   private shiftCoinsEarned = 0;
+  private shiftBullseyes = 0;
+  private shiftSilkySteams = 0;
+  private shiftBotanicalArt = 0;
+  private shiftSilkyGlides = 0;
 
   private rafId = 0;
   private lastTs = performance.now();
@@ -215,6 +228,7 @@ export class BaristaController {
   }
 
   public getIceTargetCount(): number {
+    if (this.getActiveDrink().id.toLowerCase().includes('affogato')) return 1;
     const note = this.getActiveOrder().customNote;
     if (note === 'light_ice') return 1;
     if (note === 'extra_ice') return 4;
@@ -276,7 +290,7 @@ export class BaristaController {
     if (this.save.data.stats.cupsServed < 1 && this.ticketsSpawned <= 2) return null;
     if (Math.random() > 0.62) return null;
 
-    if (drink.isIced) {
+    if (drink.isIced && !drink.id.toLowerCase().includes('affogato')) {
       return Math.random() < 0.5 ? 'light_ice' : 'extra_ice';
     }
     if (drink.category === 'espresso' || drink.category === 'signature') {
@@ -974,8 +988,21 @@ export class BaristaController {
       if (wasVipGold || masterSealWon) completedContract = this.save.advanceContract('vipOrder', 1) ?? completedContract;
 
       this.shiftCupIndex += 1;
-      this.shiftCoinsEarned += coinsEarned;
+      this.shiftCoinsEarned += coinsEarned + morningRushBonusCoins;
+      if (this.hitBullseye) this.shiftBullseyes += 1;
+      if (this.hitSilkySteam) this.shiftSilkySteams += 1;
+      if (this.hitArtisanRosetta) this.shiftBotanicalArt += 1;
+      if (silkyGlide) this.shiftSilkyGlides += 1;
       const shiftCompleted = this.shiftCupIndex >= 5;
+      const shiftSummary: ShiftCraftSummary | null = shiftCompleted
+        ? {
+            totalCoins: this.shiftCoinsEarned,
+            bullseyes: this.shiftBullseyes,
+            silkySteams: this.shiftSilkySteams,
+            botanicalArt: this.shiftBotanicalArt,
+            silkyGlides: this.shiftSilkyGlides,
+          }
+        : null;
       if (shiftCompleted) {
         this.save.data.stats.shiftsCompleted += 1;
       }
@@ -1007,12 +1034,17 @@ export class BaristaController {
         masteryPromoted: masteryRes.promoted ? masteryRes.rank : null,
         leveledUp,
         shiftCompleted,
+        shiftSummary,
         completedContract,
       });
 
       if (shiftCompleted) {
         this.shiftCupIndex = 0;
         this.shiftCoinsEarned = 0;
+        this.shiftBullseyes = 0;
+        this.shiftSilkySteams = 0;
+        this.shiftBotanicalArt = 0;
+        this.shiftSilkyGlides = 0;
       }
 
       window.setTimeout(() => {

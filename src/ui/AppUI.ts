@@ -18,6 +18,7 @@ import {
   type CupServedEvent,
   type CustomOrderNote,
   type OrderTicketItem,
+  type ShiftCraftSummary,
 } from '../game/BaristaController';
 import { AdMobService } from '../services/AdMobService';
 import { BillingService, REMOVE_ADS_PRODUCT } from '../services/BillingService';
@@ -543,9 +544,14 @@ export class AppUI {
       this.actionHint.textContent = 'Release in emerald zone (+14% Silk · avoid >74°C scald!)';
     } else if (stage === 'ice') {
       this.actionBtn.classList.add('style-ceramic');
-      const noteTag = customNote === 'light_ice' ? '★ LIGHT ICE' : customNote === 'extra_ice' ? '★ EXTRA ICE' : 'CRYSTAL ICE';
-      this.actionTitle.textContent = `TAP TO DROP ${noteTag} (${iceDroppedCount}/${iceTargetCount})`;
-      this.actionHint.textContent = `Drop ${iceTargetCount} crystal cube${iceTargetCount > 1 ? 's' : ''} with physical splash`;
+      if (drink.id.toLowerCase().includes('affogato')) {
+        this.actionTitle.textContent = 'TAP TO SCOOP HALAL GELATO';
+        this.actionHint.textContent = 'Drop velvety artisan gelato scoop into crystal coupe';
+      } else {
+        const noteTag = customNote === 'light_ice' ? '★ LIGHT ICE' : customNote === 'extra_ice' ? '★ EXTRA ICE' : 'CRYSTAL ICE';
+        this.actionTitle.textContent = `TAP TO DROP ${noteTag} (${iceDroppedCount}/${iceTargetCount})`;
+        this.actionHint.textContent = `Drop ${iceTargetCount} crystal cube${iceTargetCount > 1 ? 's' : ''} with physical splash`;
+      }
     } else if (stage === 'pour') {
       this.actionBtn.classList.add(drink.category === 'matcha_tea' ? 'style-matcha' : drink.category === 'arabic_spiced' ? 'style-brass' : 'style-ceramic');
       if (drink.isIced) {
@@ -678,7 +684,7 @@ export class AppUI {
 
     if (ev.shiftCompleted) {
       window.setTimeout(() => {
-        if (!this.activeModal && !this.showcaseActive) this.openShiftCompleteModal();
+        if (!this.activeModal && !this.showcaseActive) this.openShiftCompleteModal(ev.shiftSummary);
       }, 950);
     }
   }
@@ -776,6 +782,8 @@ export class AppUI {
   // ==========================================================================
   public openModal(id: ModalId): void {
     this.activeModal = id;
+    this.toastStack.innerHTML = '';
+    this.toastStack.classList.add('in-modal');
     this.controller.setPaused(true);
     this.modalBackdrop.classList.remove('hidden');
     document.getElementById('btn-close-modal')!.classList.toggle('hidden', id === 'onboarding');
@@ -795,6 +803,7 @@ export class AppUI {
 
   public closeModal(): void {
     this.activeModal = null;
+    this.toastStack.classList.remove('in-modal');
     this.modalBackdrop.classList.add('hidden');
     this.controller.setPaused(false);
     this.refreshHud();
@@ -1330,6 +1339,7 @@ export class AppUI {
       </div>
 
       <div class="kraft-card">
+        <span class="kraft-seal-tag">${adsRemoved ? 'PRO ✓' : 'NO ADS'}</span>
         <img class="kraft-card-icon" src="./assets/icons/gear_12.png" alt="Remove Ads" />
         <div class="kraft-card-info">
           <div class="kraft-card-title">${REMOVE_ADS_PRODUCT.title} · ${REMOVE_ADS_PRODUCT.priceLabel}</div>
@@ -1566,8 +1576,10 @@ export class AppUI {
     });
   }
 
-  private openShiftCompleteModal(): void {
+  private openShiftCompleteModal(summary: ShiftCraftSummary | null = null): void {
     this.activeModal = 'shift';
+    this.toastStack.innerHTML = '';
+    this.toastStack.classList.add('in-modal');
     this.controller.setPaused(true);
     this.modalBackdrop.classList.remove('hidden');
     document.getElementById('btn-close-modal')!.classList.remove('hidden');
@@ -1576,11 +1588,23 @@ export class AppUI {
     const bonus = Math.round(35 * this.save.getCurrentVenue().incomeMultiplier);
     this.save.addCoins(bonus);
 
+    const breakdownHtml = summary
+      ? `
+      <div class="shift-breakdown-grid">
+        <div class="shift-stat-chip"><strong>${summary.bullseyes}</strong><span>9.0 Bar</span></div>
+        <div class="shift-stat-chip"><strong>${summary.silkySteams}</strong><span>Silky 62°C</span></div>
+        <div class="shift-stat-chip"><strong>${summary.botanicalArt}</strong><span>Latte Art</span></div>
+        <div class="shift-stat-chip"><strong>${summary.silkyGlides}</strong><span>Silky Glide</span></div>
+      </div>`
+      : '';
+
     this.modalBody.innerHTML = `
       <div style="text-align:center;">
-        <img src="./assets/icons/gear_11.png" alt="Serving Tray" style="width:82px;height:82px;object-fit:contain;" />
+        <img src="./assets/icons/gear_11.png" alt="Serving Tray" style="width:76px;height:76px;object-fit:contain;" />
         <div style="font-family:Georgia,serif;font-size:18px;font-weight:700;margin-top:4px;">Shift Bonus: +${formatNum(bonus)} Coins</div>
+        ${summary ? `<div style="font-size:11.5px;opacity:0.78;margin-top:2px;">Shift Total Earned: ${formatNum(summary.totalCoins + bonus)} Coins</div>` : ''}
       </div>
+      ${breakdownHtml}
       <p class="justified-text">
         Five handcrafted specialty orders smoothly glided down your pale hinoki counter! Keep your Velvet Crema streak burning or ignite an optional VIP Morning Rush for double tips on every cup.
       </p>
