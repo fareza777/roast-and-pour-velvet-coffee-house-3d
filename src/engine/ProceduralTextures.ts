@@ -27,6 +27,8 @@ export interface ProceduralPBRSet {
   // Crisp Roasted Specialty Arabica Coffee Beans inside Burr Grinder Hopper
   beansMap: THREE.CanvasTexture;
   beansNormal: THREE.CanvasTexture;
+  // Diagonal Venetian-Blind Dappled Morning Sunlight Gobo Projection Texture
+  sunGoboTex: THREE.CanvasTexture;
   // Grounding Contact Shadow & Gentle Sunlit Glass Caustics
   contactShadowTex: THREE.CanvasTexture;
   causticsTex: THREE.CanvasTexture;
@@ -120,7 +122,10 @@ export function createProceduralPBRTextures(): ProceduralPBRSet {
   // 6. Freshly Roasted Specialty Arabica Coffee Beans (real individual beans inside grinder hopper!)
   const { beansMap, beansNormal } = createRoastedCoffeeBeansTextures(512);
 
-  // 7. Soft Grounding Contact Shadow & Subtle Sunlit Glass Caustics
+  // 7. Venetian-Blind Dappled Morning Sunlight Gobo Cookie Texture (matches splash_velvet_coffee.jpg!)
+  const sunGoboTex = createVenetianSunGoboTexture(512);
+
+  // 8. Soft Grounding Contact Shadow & Subtle Sunlit Glass Caustics
   const contactShadowTex = createContactShadowTexture(128);
   const causticsTex = createCausticsTexture(128);
 
@@ -144,6 +149,7 @@ export function createProceduralPBRTextures(): ProceduralPBRSet {
     plasterNormal,
     beansMap,
     beansNormal,
+    sunGoboTex,
     contactShadowTex,
     causticsTex,
   };
@@ -469,4 +475,50 @@ function createRoastedCoffeeBeansTextures(size: number): {
   beansMap.repeat.set(3, 2);
 
   return { beansMap, beansNormal };
+}
+
+/**
+ * Generates a warm diagonal Venetian-blind sunlit gobo projection map for SpotLight.map,
+ * casting soft architectural morning sun stripes across the plaster wall and hinoki bar!
+ */
+function createVenetianSunGoboTexture(size: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, size, size);
+
+  // Soft elliptical window mask so gobo fades smoothly without hard square projector borders
+  g.save();
+  g.translate(size * 0.5, size * 0.5);
+  g.rotate(-0.34);
+
+  const slatCount = 11;
+  const bandH = size / slatCount;
+  for (let i = -slatCount; i <= slatCount; i++) {
+    const y0 = i * bandH;
+    const grad = g.createLinearGradient(0, y0, 0, y0 + bandH);
+    grad.addColorStop(0.0, 'rgba(255, 240, 210, 0.04)');
+    grad.addColorStop(0.18, 'rgba(255, 242, 214, 0.92)');
+    grad.addColorStop(0.64, 'rgba(255, 240, 210, 0.92)');
+    grad.addColorStop(0.84, 'rgba(255, 236, 200, 0.08)');
+    grad.addColorStop(1.0, 'rgba(255, 236, 200, 0.04)');
+    g.fillStyle = grad;
+    g.fillRect(-size, y0, size * 2, bandH);
+  }
+  g.restore();
+
+  // Radial falloff mask for soft natural sunlit pool edges
+  g.globalCompositeOperation = 'destination-in';
+  const rad = g.createRadialGradient(size * 0.5, size * 0.5, size * 0.12, size * 0.5, size * 0.5, size * 0.49);
+  rad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  rad.addColorStop(0.72, 'rgba(255, 255, 255, 0.82)');
+  rad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  g.fillStyle = rad;
+  g.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

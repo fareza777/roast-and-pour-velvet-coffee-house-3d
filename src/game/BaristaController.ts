@@ -7,18 +7,19 @@ import { SaveManager, type DailyContract } from '../state/SaveManager';
 export type CustomOrderNote = 'light_ice' | 'extra_ice' | 'bullseye_9bar' | 'double_garnish' | null;
 
 export const CUSTOM_NOTE_LABELS: Record<Exclude<CustomOrderNote, null>, { short: string; detail: string }> = {
-  light_ice: { short: 'LIGHT ICE (1)', detail: 'Drop exactly 1 crystal ice cube (+25% Note Bonus)' },
-  extra_ice: { short: 'EXTRA ICE (4)', detail: 'Drop 4 crystal ice cubes (+25% Note Bonus)' },
-  bullseye_9bar: { short: '9.0 BAR EXACT', detail: 'Release lever right at 8.8–9.2 bar (+25% Note Bonus)' },
-  double_garnish: { short: '2x GARNISH', detail: 'Tap once to pre-dust, then swipe/tap to serve (+25%)' },
+  light_ice: { short: 'LIGHT ICE ×1', detail: 'Drop exactly 1 crystal ice cube (+20% Note Bonus)' },
+  extra_ice: { short: 'EXTRA ICE ×4', detail: 'Drop 4 crystal ice cubes (+20% Note Bonus)' },
+  bullseye_9bar: { short: '9.0 BAR EXACT', detail: 'Release lever right at 8.8–9.2 bar (+20% Note Bonus)' },
+  double_garnish: { short: '2× GARNISH', detail: 'Tap once to pre-dust, then swipe/tap to serve (+20%)' },
 };
 
 export interface OrderTicketItem {
   uid: number;
   drink: DrinkRecipe;
   isVipGold: boolean;
+  isMasterSeal: boolean; // AAA Wax-Sealed Master Taster Boss Ticket (100% Halal!)
   customNote: CustomOrderNote;
-  expiresAt: number; // 0 if standard order, timestamp ms if timed VIP Gold Order
+  expiresAt: number;
   totalDurationMs: number;
 }
 
@@ -31,13 +32,18 @@ export interface CupServedEvent {
   comboMult: number;
   silkyGlide: boolean;
   wasVipGold: boolean;
+  wasMasterSeal: boolean;
+  masterSealWon: boolean;
   bullseyeHit: boolean;
   silkySteam: boolean;
   artisanRosetta: boolean;
+  spiralBloomBonus: boolean;
+  dialInChain: boolean;
   noteFulfilled: boolean;
   roastLabActive: boolean;
   morningRushActive: boolean;
   morningRushBonusCoins: number;
+  masteryPromoted: string | null;
   leveledUp: boolean;
   shiftCompleted: boolean;
   completedContract: DailyContract | null;
@@ -104,15 +110,27 @@ export class BaristaController {
   private pourProgress = 0;
   private garnishTaps = 0;
 
-  // Craft quality & v1.3.0 mastery flags
+  // Craft quality & v2.0.0 AAA tactile mastery flags
   private extractScore = 0;
   private steamScore = 1.0;
   private pourScore = 0;
   private hitBullseye = false;
   private hitSilkySteam = false;
   private lastWiggleX = 0;
-  private wiggleCraft = 0; // 0..1 accumulated horizontal pitcher wiggle during pour
+  private wiggleCraft = 0;
   private hitArtisanRosetta = false;
+  private lastWhiskX = 0;
+  private whiskGestureBoost = 0;
+  private lastSpiralX = 0;
+  private lastSpiralY = 0;
+  private spiralCraft = 0;
+  private hitSpiralBloom = false;
+  private qualityFault = 0;
+
+  // Chain Dial-In Synergy (tactical ticket selection on the 3-ticket rail!)
+  private lastServedRoast: string | null = null;
+  private lastServedCategory: string | null = null;
+  private dialInChainActive = false;
 
   // Flow Streak, 5x Aroma Surge Fever & Dynamic Morning Rush Wave!
   private flowStreak = 0;
@@ -266,6 +284,13 @@ export class BaristaController {
     return 'double_garnish';
   }
 
+  public isTicketDialInSynergy(drink: DrinkRecipe): boolean {
+    return Boolean(
+      (this.lastServedRoast && drink.roast === this.lastServedRoast) ||
+      (this.lastServedCategory && drink.category === this.lastServedCategory),
+    );
+  }
+
   private createOrderTicket(forceDrink?: DrinkRecipe, forceVip = false): OrderTicketItem {
     const unlocked = this.save.getUnlockedDrinks();
     const existingIds = new Set(this.orderQueue.map((o) => o.drink.id));
@@ -276,14 +301,20 @@ export class BaristaController {
       drink = pool[Math.floor(Math.random() * pool.length)];
     }
     this.ticketsSpawned += 1;
+    const alreadyHasSeal = this.orderQueue.some((o) => o.isMasterSeal);
+    const isMasterSeal = !forceDrink && !alreadyHasSeal && this.ticketsSpawned >= 5 && this.ticketsSpawned % 5 === 0;
     const alreadyHasVip = this.orderQueue.some((o) => o.isVipGold);
-    const isVipGold = forceVip || (!alreadyHasVip && this.ticketsSpawned >= 3 && this.ticketsSpawned % 3 === 0);
+    const isVipGold = !isMasterSeal && (forceVip || (!alreadyHasVip && this.ticketsSpawned >= 3 && this.ticketsSpawned % 3 === 0));
     const dur = 42_000;
+    const note = isMasterSeal
+      ? (drink.isIced ? 'extra_ice' : (drink.category === 'espresso' || drink.category === 'signature') ? 'bullseye_9bar' : 'double_garnish')
+      : this.pickCustomOrderNote(drink);
     return {
       uid: this.nextTicketUid++,
       drink,
       isVipGold,
-      customNote: this.pickCustomOrderNote(drink),
+      isMasterSeal,
+      customNote: note,
       expiresAt: isVipGold ? Date.now() + dur : 0,
       totalDurationMs: isVipGold ? dur : 0,
     };
@@ -337,16 +368,28 @@ export class BaristaController {
     this.lastWiggleX = 0;
     this.wiggleCraft = 0;
     this.hitArtisanRosetta = false;
+    this.lastWhiskX = 0;
+    this.whiskGestureBoost = 0;
+    this.lastSpiralX = 0;
+    this.lastSpiralY = 0;
+    this.spiralCraft = 0;
+    this.hitSpiralBloom = false;
+    this.qualityFault = 0;
+    this.dialInChainActive = this.isTicketDialInSynergy(drink);
 
+    this.scene.setLatteArtPattern(this.save.data.selectedLattePattern);
     this.scene.loadDrinkOrder(drink);
     this.scene.setStage('grind');
     this.audio.playVesselSettle(this.scene.isCurrentVesselGlass(), 0.9);
+    if (this.dialInChainActive) {
+      this.cb.onStatusToast('DIAL-IN CHAIN! Matching roast/station (+18% Grind Speed & +15% Tip)');
+    }
     this.cb.onQueueChanged(this.orderQueue, this.activeOrderIndex, this.shiftCupIndex + 1);
     this.emitStageChanged();
     this.emitProgress();
   }
 
-  /** Interactive horizontal pitcher wiggle (-1..+1) during Stage 3 Pour blooms multi-leaf Botanical Rosetta art! */
+  /** Interactive horizontal pitcher wiggle (-1..+1) during Stage 3 Pour blooms multi-leaf Botanical Art! */
   public setPourWiggle(normX: number): void {
     if (this.stage !== 'pour' || !this.held) return;
     const clamped = Math.max(-1, Math.min(1, normX));
@@ -356,6 +399,35 @@ export class BaristaController {
       this.wiggleCraft = Math.min(1, this.wiggleCraft + delta * 0.42);
     }
     this.scene.setPourWiggle(clamped, this.wiggleCraft);
+  }
+
+  /** Tactile 1-finger W-Whisk gesture during Matcha Stage 2 (drives 3D bamboo chasen 1:1 & speeds foam!) */
+  public setMatchaWhiskGesture(normX: number): void {
+    if (this.stage !== 'extract' || !this.held || this.getActiveDrink().category !== 'matcha_tea') return;
+    const clamped = Math.max(-1, Math.min(1, normX));
+    const delta = Math.abs(clamped - this.lastWhiskX);
+    this.lastWhiskX = clamped;
+    if (delta > 0.02) {
+      this.whiskGestureBoost = Math.min(1.0, this.whiskGestureBoost + delta * 0.85);
+      this.audio.playBambooWhiskTick(1.4);
+    }
+    this.scene.setChasenGestureMotion(clamped);
+  }
+
+  /** Tactile 1-finger Spiral Bloom gesture during V60 Pour-Over & Arabic Qahwa Stage 2! */
+  public setSpiralBloomGesture(normX: number, normY: number): void {
+    if (this.stage !== 'extract' || !this.held) return;
+    const cat = this.getActiveDrink().category;
+    if (cat !== 'arabic_spiced' && cat !== 'cold_brew') return;
+    const cx = Math.max(-1, Math.min(1, normX));
+    const cy = Math.max(-1, Math.min(1, normY));
+    const dist = Math.hypot(cx - this.lastSpiralX, cy - this.lastSpiralY);
+    this.lastSpiralX = cx;
+    this.lastSpiralY = cy;
+    if (dist > 0.02) {
+      this.spiralCraft = Math.min(1.0, this.spiralCraft + dist * 0.35);
+    }
+    this.scene.setSpiralBloomMotion(cx, cy);
   }
 
   public setHold(isDown: boolean): void {
@@ -477,7 +549,8 @@ export class BaristaController {
 
     if (this.stage === 'grind') {
       const grindLv = this.save.data.equipmentLevels['burr_grinder'] ?? 0;
-      const speed = 0.82 * (1 + grindLv * 0.14) * surgeSpeedMult;
+      const chainBoost = this.dialInChainActive ? 1.18 : 1.0;
+      const speed = 0.82 * (1 + grindLv * 0.14) * surgeSpeedMult * chainBoost;
       if (this.held && !this.tamperDelayActive) {
         this.grindProgress = Math.min(1, this.grindProgress + dt * speed);
         this.audio.setGrindActive(true, this.grindProgress);
@@ -505,7 +578,9 @@ export class BaristaController {
       this.emitProgress();
     } else if (this.stage === 'extract') {
       if (this.held) {
-        const barSpeed = (drink.category === 'matcha_tea' ? 5.8 : 5.2) * surgeSpeedMult;
+        const whiskAccel = drink.category === 'matcha_tea' ? 1.0 + this.whiskGestureBoost * 0.65 : 1.0;
+        const barSpeed = (drink.category === 'matcha_tea' ? 5.2 : 5.2) * surgeSpeedMult * whiskAccel;
+        this.whiskGestureBoost = Math.max(0, this.whiskGestureBoost - dt * 1.4);
         this.pressureBar += dt * barSpeed * this.pressureDir;
         if (this.pressureBar >= 11.8) {
           this.pressureBar = 11.8;
@@ -519,11 +594,16 @@ export class BaristaController {
         const isEspresso = drink.category === 'espresso' || drink.category === 'signature';
         const inZone = this.pressureBar >= sMin && this.pressureBar <= sMax;
         const inBullseye = isEspresso && Math.abs(this.pressureBar - 9.0) <= 0.25;
+        // Real Over-Extraction / Channeling consequence above 11.1 bar!
+        if (isEspresso && this.pressureBar > 11.1) {
+          this.qualityFault = Math.min(1.0, this.qualityFault + dt * 1.1);
+          this.scene.setQualityFault(this.qualityFault);
+        }
         this.scene.setBullseyeZoom(isEspresso && inZone);
         this.scene.setPrecisionSignal(inBullseye ? 'bullseye' : inZone ? 'sweet' : this.isMorningRushActive() ? 'rush' : 'idle');
 
         if (drink.category === 'matcha_tea') {
-          this.audio.playBambooWhiskTick();
+          this.audio.playBambooWhiskTick(0.8 + this.whiskGestureBoost);
         } else if (drink.category === 'arabic_spiced' || drink.category === 'cold_brew') {
           this.audio.setPourActive(true, fillFromBase);
         } else {
@@ -550,6 +630,11 @@ export class BaristaController {
         this.steamTempC = Math.min(82, this.steamTempC + dt * heatRate);
         const tempNorm = Math.max(0, Math.min(1, (this.steamTempC - 20) / 62));
         const [tMin, tMax] = this.getSteamSweetSpotC();
+        // Real Scalded Milk consequence above 74°C -> coarse bubbles & sputtering steam hiss!
+        if (this.steamTempC > 74) {
+          this.qualityFault = Math.min(1.0, this.qualityFault + dt * 0.9);
+          this.scene.setQualityFault(this.qualityFault);
+        }
         this.scene.setPrecisionSignal(this.steamTempC >= tMin && this.steamTempC <= tMax ? 'sweet' : 'idle');
         this.audio.setSteamFrothingActive(true, tempNorm);
         this.scene.updateBaristaAction({ held: true, steamTempNorm: tempNorm });
@@ -612,9 +697,17 @@ export class BaristaController {
     const [sweetMin, sweetMax] = this.getSweetSpotBars();
     const inVelvetZone = this.pressureBar >= sweetMin && this.pressureBar <= sweetMax;
     const dist = Math.abs(this.pressureBar - 9.0);
-    const isEspresso = this.getActiveDrink().category === 'espresso' || this.getActiveDrink().category === 'signature';
+    const cat = this.getActiveDrink().category;
+    const isEspresso = cat === 'espresso' || cat === 'signature';
     this.hitBullseye = isEspresso && dist <= 0.25;
-    this.extractScore = inVelvetZone ? 1.0 : Math.max(0.45, 1.0 - dist / 6.5);
+    this.hitSpiralBloom = (cat === 'arabic_spiced' || cat === 'cold_brew') && this.spiralCraft >= 0.35;
+    const faultPenalty = this.qualityFault * 0.22;
+    this.extractScore = Math.max(0.40, (inVelvetZone ? 1.0 : Math.max(0.45, 1.0 - dist / 6.5)) - faultPenalty);
+    if (isEspresso && this.pressureBar > 11.1) {
+      this.cb.onStatusToast('Over-Extracted (>11 bar)! Release near 9.0 bar for silky crema.');
+    } else if (this.hitSpiralBloom) {
+      this.cb.onStatusToast('Artisan Spiral Bloom! +12% Aromatic Extraction');
+    }
 
     this.scene.setBullseyeZoom(false);
     this.audio.setPourActive(false);
@@ -669,6 +762,10 @@ export class BaristaController {
     if (inSilkyZone) {
       HapticsService.success();
       this.cb.onStatusToast(`Silky Microfoam ${Math.round(this.steamTempC)}°C! +15% Velvet Texture`);
+    } else if (this.steamTempC > 74) {
+      this.steamScore = Math.max(0.55, this.steamScore - 0.18);
+      HapticsService.medium();
+      this.cb.onStatusToast(`Milk Scalded (${Math.round(this.steamTempC)}°C)! Release at 60–65°C for silk.`);
     } else {
       HapticsService.medium();
     }
@@ -736,6 +833,7 @@ export class BaristaController {
     const activeOrder = this.getActiveOrder();
     const drink = activeOrder.drink;
     const wasVipGold = activeOrder.isVipGold;
+    const wasMasterSeal = activeOrder.isMasterSeal;
     const noteFulfilled = this.evaluateCustomNoteFulfilled(activeOrder.customNote);
 
     this.held = false;
@@ -751,19 +849,24 @@ export class BaristaController {
     let qualityMult = 1.0;
     let stars: 1 | 2 | 3 = 1;
 
-    if (combined >= 0.90 || (this.hitBullseye && combined >= 0.80)) {
+    if ((combined >= 0.88 || (this.hitBullseye && combined >= 0.78)) && this.qualityFault < 0.45) {
       qualityTier = 'velvet';
-      qualityMult = 1.55;
+      qualityMult = 1.38;
       stars = 3;
-      this.flowStreak += noteFulfilled ? 2 : 1; // Order Note grants +1 extra Flow Streak pip!
-    } else if (combined >= 0.74) {
+      this.flowStreak += noteFulfilled ? 2 : 1;
+    } else if (combined >= 0.72) {
       qualityTier = 'artisan';
-      qualityMult = 1.25;
-      stars = noteFulfilled ? 3 : 2;
+      qualityMult = 1.18;
+      stars = noteFulfilled && this.qualityFault < 0.35 ? 3 : 2;
       this.flowStreak += noteFulfilled ? 2 : 1;
     } else {
       stars = 1;
       this.flowStreak = 0;
+    }
+
+    const masterSealWon = wasMasterSeal && stars === 3;
+    if (masterSealWon) {
+      this.save.data.masterSealsEarned += 1;
     }
 
     const comboMult = this.getFlowMultiplier();
@@ -779,7 +882,7 @@ export class BaristaController {
     this.cb.onComboChanged(this.flowStreak, comboMult, this.getAromaSurgeRemainSec());
     if (comboMult >= 3 && qualityTier === 'velvet') {
       window.setTimeout(() => this.cb.onCallout('golden_flow'), 250);
-    } else if (wasVipGold) {
+    } else if (wasVipGold || masterSealWon) {
       window.setTimeout(() => this.cb.onCallout('vip_rush'), 250);
     }
 
@@ -790,15 +893,21 @@ export class BaristaController {
 
     window.setTimeout(() => {
       const morningRushActive = this.isMorningRushActive();
-      const glideBonus = silkyGlide ? 1.15 : 1.0;
-      const vipOrderMult = wasVipGold ? 2.0 : 1.0;
-      const bullseyeBonus = this.hitBullseye ? 1.20 : 1.0;
-      const steamBonus = this.hitSilkySteam ? 1.15 : 1.0;
-      const rosettaBonus = this.hitArtisanRosetta ? 1.10 : 1.0;
-      const noteBonus = noteFulfilled ? 1.25 : 1.0;
-      const rushTipMult = morningRushActive ? 1.50 : 1.0;
       const roastLab = this.save.getRoastLabBonusFor(drink.category, drink.roast);
-      const totalExtraMult = glideBonus * vipOrderMult * bullseyeBonus * steamBonus * rosettaBonus * noteBonus * rushTipMult * roastLab.profitMult;
+
+      // Calibrated v2.0.0 Additive Craft Bonus Stack (rewarding & deep, ZERO runaway coin inflation!)
+      let additiveCraftBonus = 0;
+      if (silkyGlide) additiveCraftBonus += 0.14;
+      if (this.hitBullseye) additiveCraftBonus += 0.18;
+      if (this.hitSilkySteam) additiveCraftBonus += 0.14;
+      if (this.hitArtisanRosetta) additiveCraftBonus += 0.12;
+      if (this.hitSpiralBloom) additiveCraftBonus += 0.12;
+      if (noteFulfilled) additiveCraftBonus += 0.20;
+      if (this.dialInChainActive) additiveCraftBonus += 0.15;
+      if (morningRushActive) additiveCraftBonus += 0.35;
+
+      const eventMult = (wasVipGold ? 1.75 : 1.0) * (masterSealWon ? 2.25 : 1.0) * roastLab.profitMult;
+      const totalExtraMult = (1.0 + additiveCraftBonus) * eventMult;
 
       const coinsEarned = this.save.computeCupPayout(
         drink.basePrice,
@@ -806,19 +915,24 @@ export class BaristaController {
         qualityMult,
         comboMult,
         totalExtraMult,
+        drink.id,
       );
       this.save.addCoins(coinsEarned);
       this.save.data.stats.cupsServed += 1;
       if (drink.isIced) this.save.data.stats.icedServed += 1;
       if (silkyGlide) this.save.data.stats.silkyGlides += 1;
-      if (wasVipGold) this.save.data.stats.vipOrdersServed += 1;
+      if (wasVipGold || masterSealWon) this.save.data.stats.vipOrdersServed += 1;
+
+      const masteryRes = this.save.recordDrinkCrafted(drink.id, masterSealWon ? 2 : 1);
+      this.lastServedRoast = drink.roast;
+      this.lastServedCategory = drink.category;
 
       // Dynamic Morning Rush Wave progression & Champion Chest bonus!
       let morningRushBonusCoins = 0;
       if (morningRushActive) {
         this.morningRushCups += 1;
         if (this.morningRushCups >= 3) {
-          morningRushBonusCoins = Math.round(120 * this.save.getCurrentVenue().incomeMultiplier);
+          morningRushBonusCoins = Math.round(95 * this.save.getCurrentVenue().incomeMultiplier);
           this.save.addCoins(morningRushBonusCoins);
           this.morningRushEndsAt = 0;
           this.morningRushCups = 0;
@@ -828,17 +942,20 @@ export class BaristaController {
         this.morningRushEndsAt = Date.now() + 35_000;
         this.morningRushCups = 0;
         this.scene.setPrecisionSignal('rush');
-        this.cb.onStatusToast('☀ MORNING RUSH WAVE! Serve 3 cups in 35s for +50% Tips & Champion Chest!');
+        this.cb.onStatusToast('☀ MORNING RUSH WAVE! Serve 3 cups in 35s for +35% Tips & Champion Chest!');
       }
 
-      const xpEarned = Math.round(drink.aromaXp * vipOrderMult * roastLab.xpMult * (noteFulfilled ? 1.2 : 1.0) + (morningRushBonusCoins > 0 ? 45 : 0));
+      const xpEarned = Math.round(
+        drink.aromaXp * (wasVipGold ? 1.6 : 1.0) * (masterSealWon ? 2.0 : 1.0) * roastLab.xpMult * (noteFulfilled ? 1.2 : 1.0) +
+        (morningRushBonusCoins > 0 ? 40 : 0),
+      );
       const leveledUp = this.save.addAromaXp(xpEarned);
 
       let completedContract = this.save.advanceContract('cups', 1);
       if (drink.isIced) completedContract = this.save.advanceContract('iced', 1) ?? completedContract;
       if (drink.category === 'matcha_tea') completedContract = this.save.advanceContract('matcha', 1) ?? completedContract;
       if (silkyGlide) completedContract = this.save.advanceContract('silkyGlide', 1) ?? completedContract;
-      if (wasVipGold) completedContract = this.save.advanceContract('vipOrder', 1) ?? completedContract;
+      if (wasVipGold || masterSealWon) completedContract = this.save.advanceContract('vipOrder', 1) ?? completedContract;
 
       this.shiftCupIndex += 1;
       this.shiftCoinsEarned += coinsEarned;
@@ -847,7 +964,7 @@ export class BaristaController {
         this.save.data.stats.shiftsCompleted += 1;
       }
 
-      this.scene.triggerCoinBurst(Math.min(18, 6 + comboMult * 2 + (wasVipGold ? 4 : 0) + (this.hitBullseye ? 3 : 0) + (morningRushBonusCoins > 0 ? 4 : 0)));
+      this.scene.triggerCoinBurst(Math.min(18, 6 + comboMult * 2 + (wasVipGold || masterSealWon ? 4 : 0) + (this.hitBullseye ? 3 : 0)));
       this.audio.playCoinTap(3 + Math.min(2, comboMult));
       HapticsService.success();
 
@@ -860,13 +977,18 @@ export class BaristaController {
         comboMult,
         silkyGlide,
         wasVipGold,
+        wasMasterSeal,
+        masterSealWon,
         bullseyeHit: this.hitBullseye,
         silkySteam: this.hitSilkySteam,
         artisanRosetta: this.hitArtisanRosetta,
+        spiralBloomBonus: this.hitSpiralBloom,
+        dialInChain: this.dialInChainActive,
         noteFulfilled,
         roastLabActive: roastLab.profitMult > 1,
         morningRushActive,
         morningRushBonusCoins,
+        masteryPromoted: masteryRes.promoted ? masteryRes.rank : null,
         leveledUp,
         shiftCompleted,
         completedContract,
@@ -878,8 +1000,11 @@ export class BaristaController {
       }
 
       window.setTimeout(() => {
+        if (drink.category === 'espresso' || drink.category === 'signature') {
+          this.audio.playKnockBoxThud();
+        }
         this.pickNextOrder();
-      }, 620);
+      }, 680);
     }, 660);
   }
 

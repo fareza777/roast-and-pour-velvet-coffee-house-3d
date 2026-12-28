@@ -115,7 +115,7 @@ export function createSunbeamMaterial(): THREE.ShaderMaterial {
 }
 
 /**
- * Sunlit Courtyard Garden / Rainy Evening Window Backdrop Shader (Balanced warm tone, zero whiteout!)
+ * Sunlit Courtyard Garden / 5-Venue Architectural Window / Rainy Evening Backdrop Shader
  */
 export function createRainWindowMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -123,6 +123,7 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uDarkMix: { value: 0.0 },
+      uVenueStyle: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -134,6 +135,7 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uDarkMix;
+      uniform float uVenueStyle;
       varying vec2 vUv;
 
       float hash(vec2 p) {
@@ -141,10 +143,28 @@ export function createRainWindowMaterial(): THREE.ShaderMaterial {
       }
 
       void main() {
-        // Day: Airy serene morning garden daylight outside wooden blinds (matching splash_velvet_coffee.jpg!)
+        // Day: Airy serene morning garden daylight customized per Venue (0..4)!
         vec3 daySky = mix(vec3(0.92, 0.90, 0.84), vec3(0.96, 0.95, 0.90), vUv.y);
         float gardenLeaf = smoothstep(0.45, 0.05, vUv.y) * (0.5 + 0.5 * sin(vUv.x * 14.0 + 0.8));
         daySky = mix(daySky, vec3(0.68, 0.76, 0.60), gardenLeaf * 0.42);
+
+        if (uVenueStyle > 0.5 && uVenueStyle < 1.5) {
+          // Venue 1: Sunlit Kyoto Bamboo Tea Sanctuary
+          float stalks = smoothstep(0.70, 0.92, sin(vUv.x * 38.0 + sin(vUv.y * 4.0) * 0.25) * 0.5 + 0.5);
+          daySky = mix(vec3(0.96, 0.93, 0.84), vec3(0.58, 0.72, 0.48), stalks * 0.36);
+        } else if (uVenueStyle > 1.5 && uVenueStyle < 2.5) {
+          // Venue 2: Botanical Glasshouse Conservatory
+          float canopy = smoothstep(0.66, 0.16, vUv.y + sin(vUv.x * 20.0) * 0.08);
+          daySky = mix(vec3(0.92, 0.96, 0.92), vec3(0.38, 0.62, 0.38), canopy * 0.52);
+        } else if (uVenueStyle > 2.5 && uVenueStyle < 3.5) {
+          // Venue 3: Coastal Terrace Bar (serene azure sea horizon + sunlit sky)
+          vec3 sea = mix(vec3(0.38, 0.66, 0.80), vec3(0.62, 0.84, 0.92), smoothstep(0.0, 0.42, vUv.y));
+          vec3 coastSky = mix(vec3(0.96, 0.94, 0.88), vec3(0.76, 0.89, 0.97), smoothstep(0.42, 1.0, vUv.y));
+          daySky = mix(sea, coastSky, smoothstep(0.40, 0.44, vUv.y));
+        } else if (uVenueStyle > 3.5) {
+          // Venue 4: Grand 3-Floor Flagship Roastery Conservatory
+          daySky = mix(vec3(0.95, 0.88, 0.76), vec3(0.99, 0.96, 0.90), vUv.y);
+        }
 
         // Night: Deep rainy twilight indigo with warm café lantern bokeh
         vec3 nightSky = mix(vec3(0.06, 0.07, 0.12), vec3(0.02, 0.03, 0.06), vUv.y);

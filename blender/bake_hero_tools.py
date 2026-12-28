@@ -90,7 +90,7 @@ def add_tube_curve(name, pts_and_radii, mat, res_u=16, parent=None):
     cd = bpy.data.curves.new(name + "_c", type='CURVE')
     cd.dimensions = '3D'
     cd.bevel_depth = 1.0
-    cd.bevel_resolution = 5
+    cd.bevel_resolution = 8
     cd.resolution_u = res_u
     sp = cd.splines.new('NURBS')
     sp.points.add(len(pts_and_radii) - 1)
@@ -188,29 +188,37 @@ def main():
         ((0.043, 0, -0.036), 0.0042),
     ], mats["brass"], parent=mp))
 
-    # 2. SCULPTED HAMMERED BRASS ARABIC DALLAH (Tool_ArabicDallah)
+    # 2. HIGH-POLY SCULPTED ARTISANAL BRASS ARABIC DALLAH (Tool_ArabicDallah — 64-seg silky lathe + decorative rings!)
     ad = bpy.data.objects.new("Tool_ArabicDallah", None)
     bpy.context.collection.objects.link(ad)
     all_objs.append(ad)
     dallah_prof = [
-        (0.030, 0.0), (0.034, 0.008), (0.028, 0.016), (0.048, 0.046),
-        (0.050, 0.068), (0.034, 0.095), (0.023, 0.118), (0.032, 0.138),
-        (0.030, 0.146), (0.020, 0.168), (0.008, 0.186), (0.011, 0.194), (0.001, 0.205),
+        (0.031, 0.000), (0.035, 0.006), (0.033, 0.011), (0.027, 0.016),
+        (0.036, 0.028), (0.047, 0.044), (0.052, 0.058), (0.051, 0.072),
+        (0.044, 0.086), (0.033, 0.098), (0.024, 0.112), (0.022, 0.122),
+        (0.027, 0.132), (0.033, 0.140), (0.035, 0.144), (0.031, 0.148),
+        (0.025, 0.160), (0.017, 0.174), (0.010, 0.184), (0.007, 0.190),
+        (0.012, 0.196), (0.009, 0.203), (0.001, 0.212),
     ]
-    all_objs.append(add_lathe("AD_Body", dallah_prof, (0, 0, -0.075), mats["brass"], segs=40, parent=ad))
+    all_objs.append(add_lathe("AD_Body", dallah_prof, (0, 0, -0.075), mats["brass"], segs=64, parent=ad))
+    # Subtle embossed decorative heritage waist & neck bands
+    all_objs.append(add_cyl("AD_WaistBand", 0.0532, 0.0532, 0.005, (0, 0, -0.012), mats["brass"], segs=64, parent=ad))
+    all_objs.append(add_cyl("AD_NeckCollar", 0.0242, 0.0242, 0.006, (0, 0, 0.044), mats["brass"], segs=64, parent=ad))
     all_objs.append(add_tube_curve("AD_Spout", [
-        ((-0.032, 0, -0.015), 0.013),
-        ((-0.058, 0, 0.012), 0.010),
-        ((-0.080, 0, 0.042), 0.0068),
-        ((-0.096, 0, 0.060), 0.0042),
-    ], mats["brass"], parent=ad))
+        ((-0.030, 0, -0.018), 0.0125),
+        ((-0.052, 0, 0.004), 0.0102),
+        ((-0.072, 0, 0.030), 0.0076),
+        ((-0.086, 0, 0.048), 0.0054),
+        ((-0.096, 0, 0.060), 0.0038),
+    ], mats["brass"], res_u=28, parent=ad))
     all_objs.append(add_tube_curve("AD_Handle", [
-        ((0.025, 0, 0.058), 0.0045),
-        ((0.068, 0, 0.068), 0.0048),
-        ((0.078, 0, 0.022), 0.0046),
-        ((0.064, 0, -0.028), 0.0044),
-        ((0.044, 0, -0.038), 0.0042),
-    ], mats["brass"], parent=ad))
+        ((0.026, 0, 0.060), 0.0042),
+        ((0.054, 0, 0.072), 0.0046),
+        ((0.074, 0, 0.054), 0.0048),
+        ((0.078, 0, 0.018), 0.0046),
+        ((0.066, 0, -0.022), 0.0044),
+        ((0.046, 0, -0.038), 0.0042),
+    ], mats["brass"], res_u=24, parent=ad))
 
     # 3. 32-TINE HANDMADE BAMBOO CHASEN MATCHA WHISK (Tool_BambooChasen)
     bc = bpy.data.objects.new("Tool_BambooChasen", None)

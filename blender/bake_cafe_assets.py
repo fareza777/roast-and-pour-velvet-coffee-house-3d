@@ -657,10 +657,12 @@ def build_serving_tray(mats):
     for sx in (-0.134, 0.134):
         for sy in (-0.094, 0.094):
             objs.append(add_box(f"ST_Corner_{sx}_{sy}", (0.018, 0.018, 0.022), (sx, sy, 0.016), mats["brass"], bevel=0.002, parent=root))
-    # Linen coaster sits cleanly above ST_Board (board top=0.012 -> coaster 0.0122..0.0162, cup sits flush at 0.0165!)
-    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["linen"], segs=32, bevel=0.001, parent=root))
+    # Artisanal stoneware & brushed-brass inlaid coaster (board top=0.012 -> coaster 0.0122..0.0162, cup sits flush at 0.0164!)
+    objs.append(add_cyl("ST_Coaster", 0.062, 0.004, (-0.02, 0.0, 0.0142), mats["ceramic_stone"], segs=40, bevel=0.0012, parent=root))
+    coaster_ring_p = [(0.057, 0.0), (0.063, 0.0), (0.063, 0.0036), (0.058, 0.0036), (0.057, 0.001)]
+    objs.append(add_lathe("ST_CoasterRim", coaster_ring_p, (-0.02, 0.0, 0.0124), mats["brass"], segs=40, parent=root))
     objs.append(add_box("ST_SpoonStem", (0.006, 0.105, 0.003), (0.088, 0.0, 0.0145), mats["brass"], bevel=0.001, parent=root))
-    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.004, (0.088, -0.056, 0.0145), mats["brass"], segs=18, bevel=0.001, parent=root))
+    objs.append(add_cyl("ST_SpoonBowl", 0.012, 0.004, (0.088, -0.056, 0.0145), mats["brass"], segs=22, bevel=0.001, parent=root))
     return root, objs
 
 

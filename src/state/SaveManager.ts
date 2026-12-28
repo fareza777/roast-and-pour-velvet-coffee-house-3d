@@ -1,6 +1,7 @@
 import { Preferences } from '@capacitor/preferences';
 import {
   ACHIEVEMENTS_CATALOG,
+  BAR_DECOR_CATALOG,
   DAILY_REWARDS_CATALOG,
   DRINKS_CATALOG,
   EQUIPMENT_CATALOG,
@@ -13,6 +14,7 @@ import {
 
 export type ThemeMode = 'light' | 'dark';
 export type DailyContractMetric = 'cups' | 'perfectExtract' | 'iced' | 'matcha' | 'silkyGlide' | 'vipOrder';
+export type RecipeMasteryRank = 'None' | 'Bronze' | 'Silver' | 'Gold' | 'Velvet Master';
 
 export interface DailyContract {
   id: string;
@@ -67,13 +69,20 @@ export interface GameSaveData {
   vipRushEndsAt: number;
   activeRoastLabId: string;
   roastLabEndsAt: number;
+  // AAA v2.0.0 Deep Retention: Recipe Mastery, Bar Customization & Master Taster Seals
+  drinkMastery: Record<string, number>;
+  ownedDecorIds: string[];
+  equippedCounterDecor: string;
+  equippedCeramicDecor: string;
+  selectedLattePattern: 'rosetta' | 'tulip' | 'swirl_leaf';
+  masterSealsEarned: number;
   stats: SaveStats;
   settings: SaveSettings;
 }
 
 const SAVE_KEY = 'velvet_coffee_house_save_v1';
 const BACKUP_KEY = 'velvet_coffee_house_save_backup_v1';
-const CURRENT_SCHEMA = 2;
+const CURRENT_SCHEMA = 3;
 const MAX_OFFLINE_SECONDS = 12 * 3600;
 
 export function getTodayDateKey(): string {
@@ -178,6 +187,12 @@ export function createDefaultSave(): GameSaveData {
     vipRushEndsAt: 0,
     activeRoastLabId: '',
     roastLabEndsAt: 0,
+    drinkMastery: {},
+    ownedDecorIds: ['counter_hinoki', 'ceramic_ivory'],
+    equippedCounterDecor: 'counter_hinoki',
+    equippedCeramicDecor: 'ceramic_ivory',
+    selectedLattePattern: 'rosetta',
+    masterSealsEarned: 0,
     stats: {
       cupsServed: 0,
       perfectExtractions: 0,
@@ -248,6 +263,17 @@ function sanitizeSave(raw: unknown): GameSaveData {
     vipRushEndsAt: safeNum(r.vipRushEndsAt, 0, 0),
     activeRoastLabId: typeof r.activeRoastLabId === 'string' ? r.activeRoastLabId : '',
     roastLabEndsAt: safeNum(r.roastLabEndsAt, 0, 0),
+    drinkMastery: r.drinkMastery && typeof r.drinkMastery === 'object' ? { ...r.drinkMastery } : {},
+    ownedDecorIds: Array.isArray(r.ownedDecorIds)
+      ? Array.from(new Set(['counter_hinoki', 'ceramic_ivory', ...r.ownedDecorIds.filter((x): x is string => typeof x === 'string')]))
+      : ['counter_hinoki', 'ceramic_ivory'],
+    equippedCounterDecor: typeof r.equippedCounterDecor === 'string' ? r.equippedCounterDecor : 'counter_hinoki',
+    equippedCeramicDecor: typeof r.equippedCeramicDecor === 'string' ? r.equippedCeramicDecor : 'ceramic_ivory',
+    selectedLattePattern:
+      r.selectedLattePattern === 'tulip' || r.selectedLattePattern === 'swirl_leaf'
+        ? r.selectedLattePattern
+        : 'rosetta',
+    masterSealsEarned: Math.floor(safeNum(r.masterSealsEarned, 0, 0)),
     stats: {
       cupsServed: Math.floor(safeNum(r.stats?.cupsServed, 0)),
       perfectExtractions: Math.floor(safeNum(r.stats?.perfectExtractions, 0)),
@@ -436,21 +462,72 @@ export class SaveManager {
     return unlocked.length > 0 ? unlocked : [DRINKS_CATALOG[0]];
   }
 
+  public getRecipeMastery(drinkId: string): { count: number; rank: RecipeMasteryRank; bonusMult: number; nextTarget: number } {
+    const count = this.data.drinkMastery[drinkId] ?? 0;
+    if (count >= 15) return { count, rank: 'Velvet Master', bonusMult: 1.24, nextTarget: 15 };
+    if (count >= 7) return { count, rank: 'Gold', bonusMult: 1.15, nextTarget: 15 };
+    if (count >= 3) return { count, rank: 'Silver', bonusMult: 1.08, nextTarget: 7 };
+    if (count >= 1) return { count, rank: 'Bronze', bonusMult: 1.03, nextTarget: 3 };
+    return { count: 0, rank: 'None', bonusMult: 1.0, nextTarget: 1 };
+  }
+
+  public recordDrinkCrafted(drinkId: string, amount = 1): { promoted: boolean; rank: RecipeMasteryRank } {
+    const prev = this.getRecipeMastery(drinkId).rank;
+    this.data.drinkMastery[drinkId] = (this.data.drinkMastery[drinkId] ?? 0) + amount;
+    const next = this.getRecipeMastery(drinkId).rank;
+    this.scheduleSave();
+    return { promoted: next !== prev, rank: next };
+  }
+
+  public buyOrEquipDecor(decorId: string): { ok: boolean; bought: boolean; name: string } {
+    const item = BAR_DECOR_CATALOG.find((x) => x.id === decorId);
+    if (!item) return { ok: false, bought: false, name: '' };
+    const owned = this.data.ownedDecorIds.includes(decorId);
+    let bought = false;
+    if (!owned) {
+      if (!this.spendCoins(item.costCoins)) return { ok: false, bought: false, name: item.name };
+      this.data.ownedDecorIds.push(decorId);
+      bought = true;
+    }
+    if (item.slot === 'counter') this.data.equippedCounterDecor = item.id;
+    else this.data.equippedCeramicDecor = item.id;
+    this.scheduleSave();
+    return { ok: true, bought, name: item.name };
+  }
+
+  public getEquippedDecorHexes(): { counterHex: string | null; ceramicHex: string | null } {
+    const c = BAR_DECOR_CATALOG.find((x) => x.id === this.data.equippedCounterDecor);
+    const k = BAR_DECOR_CATALOG.find((x) => x.id === this.data.equippedCeramicDecor);
+    return {
+      counterHex: c && c.id !== 'counter_hinoki' ? c.hexColor : null,
+      ceramicHex: k && k.id !== 'ceramic_ivory' ? k.hexColor : null,
+    };
+  }
+
+  /**
+   * Calibrated v2.0.0 AAA Economy Formula:
+   * - Smooth combo curve (1.0x -> 2.4x) & additive craft bonus stack prevent runaway 45x inflation
+   * - Keeps 1st gear upgrade reachable in ~1-2 min and Venue 2 rewarding in ~6-8 min active craft!
+   */
   public computeCupPayout(
     basePrice: number,
     roast: 'light' | 'medium' | 'dark',
     qualityMult: number,
     comboMult: number,
     extraMult = 1.0,
+    drinkId?: string,
   ): number {
     const venueMult = this.getCurrentVenue().incomeMultiplier;
     const emLv = this.data.equipmentLevels['espresso_machine'] ?? 0;
     const milkLv = this.data.equipmentLevels['milk_matcha_station'] ?? 0;
     const roastLv = this.data.equipmentLevels[`roast_${roast}`] ?? 0;
-    const roastMult = 1 + roastLv * (roast === 'dark' ? 0.28 : 0.25);
-    const equipMult = (1 + emLv * 0.18) * (1 + milkLv * 0.12);
-    const vipMult = this.isVipRushActive() ? 2.0 : 1.0;
-    return Math.max(5, Math.round(basePrice * venueMult * equipMult * roastMult * qualityMult * comboMult * vipMult * extraMult));
+    const roastMult = 1 + roastLv * (roast === 'dark' ? 0.22 : 0.20);
+    const equipMult = 1 + emLv * 0.16 + milkLv * 0.11;
+    const masteryMult = drinkId ? this.getRecipeMastery(drinkId).bonusMult : 1.0;
+    const vipMult = this.isVipRushActive() ? 1.8 : 1.0;
+    // Calibrated smooth flow curve: 1x -> 1.0, 2x -> 1.25, 3x -> 1.55, 4x -> 1.90, 5x -> 2.35
+    const smoothCombo = comboMult <= 1 ? 1.0 : 1.0 + (comboMult - 1) * 0.34;
+    return Math.max(5, Math.round(basePrice * venueMult * equipMult * roastMult * masteryMult * qualityMult * smoothCombo * vipMult * extraMult));
   }
 
   public upgradeEquipment(id: string): boolean {

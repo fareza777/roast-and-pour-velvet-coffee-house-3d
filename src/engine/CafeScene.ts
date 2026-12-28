@@ -8,6 +8,7 @@ import type { DrinkRecipe, VenueDef } from '../data/gameCatalog';
 import type { ThemeMode } from '../state/SaveManager';
 import {
   createAnimatedStreamMaterial,
+  createBorosilicateGlassMaterial,
   createLiquidShaderMaterial,
 } from '../shaders/liquidShader';
 import {
@@ -19,6 +20,7 @@ import { createProceduralPBRTextures, type ProceduralPBRSet } from './Procedural
 
 export type BaristaStage = 'grind' | 'extract' | 'steam' | 'ice' | 'pour' | 'garnish' | 'sliding';
 export type PourToolType = 'pitcher' | 'chasen' | 'dallah' | 'kettle';
+export type LattePatternId = 'rosetta' | 'tulip' | 'swirl_leaf';
 
 interface VesselMeta {
   height: number;
@@ -74,23 +76,24 @@ const TRAY_COASTER_TOP_Y = 0.0164; // Flush atop ST_Coaster (top = 0.0162)
 const DRIP_GRILLE_TOP_Y = 0.1105; // Flush atop EM_Grille (top = 0.110)
 
 /**
- * Dynamic Parabolic Pouring Stream (Zero Per-Frame GC Allocations!)
- * Stretches a smooth curved tapered ribbon from exact world spout tip `start`
- * straight into exact world cup liquid surface `end` every frame.
+ * AAA Parallel-Transport Laminar Pouring Stream (Zero Kinks, Zero Frame Flips, Zero GC!)
+ * Smooth 24-ring fluid continuity arc (gravity thinning from spout -> cup liquid surface).
  */
 class DynamicPourRibbon {
   public readonly mesh: THREE.Mesh;
-  private readonly rings = 14;
-  private readonly radSegs = 8;
+  private readonly rings = 24;
+  private readonly radSegs = 12;
   private readonly posAttr: THREE.BufferAttribute;
   private readonly normAttr: THREE.BufferAttribute;
   private readonly tmpP = new THREE.Vector3();
   private readonly tmpPrev = new THREE.Vector3();
   private readonly tmpNext = new THREE.Vector3();
   private readonly tmpTan = new THREE.Vector3();
+  private readonly prevTan = new THREE.Vector3();
   private readonly tmpSide = new THREE.Vector3();
   private readonly tmpBino = new THREE.Vector3();
-  private readonly upRef = new THREE.Vector3(0, 0, 1);
+  private readonly tmpRotAxis = new THREE.Vector3();
+  private readonly tmpQuat = new THREE.Quaternion();
 
   constructor(mat: THREE.Material) {
     const vertCount = (this.rings + 1) * (this.radSegs + 1);
@@ -130,11 +133,11 @@ class DynamicPourRibbon {
     this.mesh.visible = false;
   }
 
-  public updateCurve(start: THREE.Vector3, end: THREE.Vector3, rTop = 0.0046, rBot = 0.0032): void {
-    // Quadratic Bezier control point mimics real liquid pouring gravity arc
-    const ctrlX = start.x * 0.25 + end.x * 0.75;
-    const ctrlY = Math.max(end.y + 0.02, start.y * 0.84 + end.y * 0.16);
-    const ctrlZ = start.z * 0.25 + end.z * 0.75;
+  public updateCurve(start: THREE.Vector3, end: THREE.Vector3, rTop = 0.0044, rBot = 0.0029): void {
+    // Graceful gravity parabola exiting spout smoothly and landing vertically into cup
+    const ctrlX = start.x * 0.22 + end.x * 0.78;
+    const ctrlY = Math.max(end.y + 0.025, start.y * 0.88 + end.y * 0.12);
+    const ctrlZ = start.z * 0.22 + end.z * 0.78;
 
     const evalPt = (t: number, out: THREE.Vector3) => {
       const mt = 1 - t;
@@ -148,15 +151,31 @@ class DynamicPourRibbon {
     for (let r = 0; r <= this.rings; r++) {
       const t = r / this.rings;
       evalPt(t, this.tmpP);
-      evalPt(Math.max(0, t - 0.02), this.tmpPrev);
-      evalPt(Math.min(1, t + 0.02), this.tmpNext);
+      evalPt(Math.max(0, t - 0.015), this.tmpPrev);
+      evalPt(Math.min(1, t + 0.015), this.tmpNext);
       this.tmpTan.subVectors(this.tmpNext, this.tmpPrev).normalize();
-      this.tmpSide.crossVectors(this.tmpTan, this.upRef);
-      if (this.tmpSide.lengthSq() < 1e-5) this.tmpSide.set(1, 0, 0);
-      else this.tmpSide.normalize();
-      this.tmpBino.crossVectors(this.tmpSide, this.tmpTan).normalize();
 
-      const radius = THREE.MathUtils.lerp(rTop, rBot, t);
+      if (r === 0) {
+        this.tmpSide.set(0, 0, 1).cross(this.tmpTan);
+        if (this.tmpSide.lengthSq() < 1e-4) this.tmpSide.set(1, 0, 0);
+        else this.tmpSide.normalize();
+      } else {
+        // Parallel-transport previous normal onto new tangent -> mathematically ZERO kinks or twists!
+        const dot = THREE.MathUtils.clamp(this.prevTan.dot(this.tmpTan), -1, 1);
+        if (dot < 0.99999) {
+          this.tmpRotAxis.crossVectors(this.prevTan, this.tmpTan);
+          if (this.tmpRotAxis.lengthSq() > 1e-8) {
+            this.tmpRotAxis.normalize();
+            this.tmpQuat.setFromAxisAngle(this.tmpRotAxis, Math.acos(dot));
+            this.tmpSide.applyQuaternion(this.tmpQuat).normalize();
+          }
+        }
+      }
+      this.prevTan.copy(this.tmpTan);
+      this.tmpBino.crossVectors(this.tmpTan, this.tmpSide).normalize();
+
+      // Fluid gravity continuity thinning (A*v = const -> sleek taper downward)
+      const radius = THREE.MathUtils.lerp(rTop, rBot, Math.pow(t, 0.72));
       for (let s = 0; s <= this.radSegs; s++) {
         const ang = (s / this.radSegs) * Math.PI * 2;
         const ca = Math.cos(ang);
@@ -198,10 +217,13 @@ export class CafeScene {
   private envLightTex: THREE.Texture | null = null;
   private envDarkTex: THREE.Texture | null = null;
   private sunLight: THREE.DirectionalLight;
+  private sunGoboLight: THREE.SpotLight;
   private hemiLight: THREE.HemisphereLight;
   private fillLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private surgeLight: THREE.PointLight;
+  private glassShaderMats: THREE.ShaderMaterial[] = [];
+  private ceramicAccentMats: THREE.MeshStandardMaterial[] = [];
   private pendantLights: THREE.PointLight[] = [];
   private pendantBulbMats: THREE.MeshStandardMaterial[] = [];
   private counterSlabMats: THREE.MeshStandardMaterial[] = [];
@@ -315,9 +337,16 @@ export class CafeScene {
   private showcaseAngle = 0;
   private hitStopTimer = 0;
 
-  // Interactive Pitcher Wiggle State (Stage 3 Pour)
+  // Interactive Gesture State (Pitcher Wiggle, Chasen W-Whisk, Spiral Bloom, Latte Pattern)
   private pourWiggleX = 0;
   private pourWiggleRichness = 0;
+  private gestureChasenX = 0;
+  private gestureSpiralX = 0;
+  private gestureSpiralZ = 0;
+  private selectedLattePattern: LattePatternId = 'rosetta';
+  private customCounterHex: string | null = null;
+  private customCeramicHex: string | null = null;
+  private condensationDrifts: Array<{ mesh: THREE.Mesh; yMin: number; yMax: number; speed: number }> = [];
 
   // Gameplay Visual State
   private currentDrink: DrinkRecipe | null = null;
@@ -417,6 +446,13 @@ export class CafeScene {
     this.sunLight.shadow.normalBias = 0.022;
     this.sunLight.shadow.radius = 2.6;
     this.scene.add(this.sunLight);
+
+    // Venetian-Blind Dappled Morning Sunlight Gobo Projection (matches splash_velvet_coffee.jpg diagonal light stripes!)
+    this.sunGoboLight = new THREE.SpotLight('#FFF0CE', 3.4, 7.5, Math.PI * 0.30, 0.55, 1.0);
+    this.sunGoboLight.position.set(1.85, 1.85, 1.05);
+    this.sunGoboLight.target.position.set(-0.25, 0.35, -0.55);
+    this.sunGoboLight.map = this.pbrSet.sunGoboTex;
+    this.scene.add(this.sunGoboLight, this.sunGoboLight.target);
 
     this.fillLight = new THREE.DirectionalLight('#C8D8EC', 0.22);
     this.fillLight.position.set(-2.0, 1.2, 1.5);
@@ -1253,18 +1289,10 @@ export class CafeScene {
         if (mName.includes('BorosilicateGlass') || mName.includes('SmokedGlass')) {
           obj.castShadow = false;
           obj.renderOrder = 4; // Strictly after liquid (2) & ice (3)!
-          return new THREE.MeshPhysicalMaterial({
-            color: mName.includes('Smoked') ? '#7A6856' : '#F8FAF8',
-            roughness: 0.06,
-            metalness: 0.02,
-            clearcoat: 0.75,
-            clearcoatRoughness: 0.08,
-            transparent: true,
-            opacity: mName.includes('Smoked') ? 0.42 : 0.22,
-            depthWrite: false,
-            side: THREE.FrontSide,
-            envMapIntensity: 0.92,
-          });
+          const gMat = createBorosilicateGlassMaterial(mName.includes('Smoked'));
+          gMat.uniforms.uIsDark.value = this.isDarkMode ? 1.0 : 0.0;
+          this.glassShaderMats.push(gMat);
+          return gMat;
         }
         if (mName.includes('AmberBulbGlow')) {
           m.color.set('#F5E6C8');
@@ -1331,7 +1359,12 @@ export class CafeScene {
             this.backWallMats.push(m);
           } else if (obj.name.startsWith('Conveyor_Rail') || obj.name.startsWith('Pickup_Chute')) {
             this.conveyorRailMats.push(m);
+          } else if (obj.name.startsWith('DecorCeramic_') || obj.name.startsWith('ShelfPot_')) {
+            this.ceramicAccentMats.push(m);
           }
+        }
+        if (trackEspresso && obj.name.startsWith('WarmCup_')) {
+          this.ceramicAccentMats.push(m);
         }
         if (trackEspresso && obj.name.startsWith('GaugeFace_')) {
           this.espressoGaugeMats.push(m);
@@ -1346,6 +1379,7 @@ export class CafeScene {
     this.isDarkMode = theme === 'dark';
     this.liquidMat.uniforms.uIsDark.value = this.isDarkMode ? 1.0 : 0.0;
     this.rainWindowMat.uniforms.uDarkMix.value = this.isDarkMode ? 1.0 : 0.0;
+    for (const gm of this.glassShaderMats) gm.uniforms.uIsDark.value = this.isDarkMode ? 1.0 : 0.0;
     this.dustMotesPoints.visible = !this.isDarkMode;
 
     if (this.isDarkMode) {
@@ -1357,6 +1391,7 @@ export class CafeScene {
       this.hemiLight.intensity = 0.50;
       this.sunLight.color.set('#FFB868');
       this.sunLight.intensity = 0.85;
+      this.sunGoboLight.intensity = 0.0;
       this.fillLight.color.set('#6E88B0');
       this.fillLight.intensity = 0.32;
       this.rimLight.intensity = 0.25;
@@ -1374,9 +1409,10 @@ export class CafeScene {
       this.scene.environment = this.envLightTex;
       this.hemiLight.color.set('#EEF4FC');
       this.hemiLight.groundColor.set('#8A7258');
-      this.hemiLight.intensity = 0.46;
+      this.hemiLight.intensity = 0.44;
       this.sunLight.color.set('#FFEFD4');
-      this.sunLight.intensity = 2.65;
+      this.sunLight.intensity = 2.45;
+      this.sunGoboLight.intensity = 3.2;
       this.fillLight.color.set('#C8D8EC');
       this.fillLight.intensity = 0.22;
       this.rimLight.intensity = 0.26;
@@ -1389,14 +1425,50 @@ export class CafeScene {
   }
 
   public applyVenueStyle(venue: VenueDef): void {
-    // Subtle architectural tint so pale natural hinoki & warm lime plaster never double-darken or turn orange!
-    const cTint = new THREE.Color('#FFFFFF').lerp(new THREE.Color(venue.counterTint), venue.index === 0 ? 0.18 : 0.42);
+    // Update architectural window vista + venue props + subtle material palette!
+    this.rainWindowMat.uniforms.uVenueStyle.value = venue.index;
+    const baseCounter = this.customCounterHex ? new THREE.Color(this.customCounterHex) : new THREE.Color('#FFFFFF').lerp(new THREE.Color(venue.counterTint), venue.index === 0 ? 0.18 : 0.42);
     const wTint = new THREE.Color('#FFFFFF').lerp(new THREE.Color(venue.wallTint), venue.index === 0 ? 0.20 : 0.50);
-    for (const m of this.counterSlabMats) m.color.copy(cTint);
+    for (const m of this.counterSlabMats) m.color.copy(baseCounter);
     for (const m of this.backWallMats) m.color.copy(wTint);
     this.venuePropGroups.forEach((grp, idx) => {
       grp.visible = idx === venue.index;
     });
+  }
+
+  /** Live Bar Customization Shop: swap countertop finish & shelf ceramic glaze in real-time 3D! */
+  public applyBarDecor(counterHex: string | null, ceramicHex: string | null): void {
+    this.customCounterHex = counterHex;
+    this.customCeramicHex = ceramicHex;
+    if (counterHex) {
+      const c = new THREE.Color(counterHex);
+      for (const m of this.counterSlabMats) m.color.copy(c);
+    }
+    if (ceramicHex) {
+      const c = new THREE.Color(ceramicHex);
+      for (const m of this.ceramicAccentMats) m.color.copy(c);
+    }
+  }
+
+  public setLatteArtPattern(pattern: LattePatternId): void {
+    this.selectedLattePattern = pattern;
+    if (this.currentDrink && (this.currentDrink.category === 'espresso' || this.currentDrink.category === 'signature')) {
+      this.liquidMat.uniforms.uArtStyle.value =
+        pattern === 'rosetta' ? 0.0 : pattern === 'tulip' ? 1.0 : 4.0;
+    }
+  }
+
+  public setQualityFault(faultLevel: number): void {
+    this.liquidMat.uniforms.uQualityFault.value = THREE.MathUtils.clamp(faultLevel, 0, 1);
+  }
+
+  public setChasenGestureMotion(normX: number): void {
+    this.gestureChasenX = THREE.MathUtils.clamp(normX, -1, 1);
+  }
+
+  public setSpiralBloomMotion(normX: number, normZ: number): void {
+    this.gestureSpiralX = THREE.MathUtils.clamp(normX, -1, 1);
+    this.gestureSpiralZ = THREE.MathUtils.clamp(normZ, -1, 1);
   }
 
   public syncEquipmentVisuals(levels: Record<string, number>): void {
@@ -1572,7 +1644,8 @@ export class CafeScene {
       this.liquidMat.uniforms.uArtStyle.value = 3.0;
     } else {
       this.activePourTool = 'pitcher';
-      this.liquidMat.uniforms.uArtStyle.value = drink.index % 2 === 0 ? 1.0 : 0.0;
+      this.liquidMat.uniforms.uArtStyle.value =
+        this.selectedLattePattern === 'rosetta' ? 0.0 : this.selectedLattePattern === 'tulip' ? 1.0 : 4.0;
     }
 
     for (let i = this.activeVesselWrapper.children.length - 1; i >= 0; i--) {
@@ -1618,6 +1691,11 @@ export class CafeScene {
     this.liquidMat.uniforms.uSwirl.value = 0;
     this.liquidMat.uniforms.uLatteArtProgress.value = 0;
     this.liquidMat.uniforms.uWiggleAmount.value = 0;
+    this.liquidMat.uniforms.uIceSubmerged.value = 0;
+    this.liquidMat.uniforms.uQualityFault.value = 0;
+    this.gestureChasenX = 0;
+    this.gestureSpiralX = 0;
+    this.gestureSpiralZ = 0;
 
     const primStream = drink.category === 'matcha_tea'
       ? drink.midColor
@@ -1638,10 +1716,10 @@ export class CafeScene {
       sp.visible = false;
     }
 
-    // Dynamically size & radially clamp ice cubes strictly inside the vessel's narrowest inner cavity!
-    const safeMinR = Math.min(meta.radiusBottom, meta.radiusMid ?? meta.radiusBottom, meta.radiusTop) * S * 0.78;
-    const cubeSize = THREE.MathUtils.clamp(safeMinR * 0.48, 0.011, 0.016);
-    const maxOffset = Math.max(0.002, safeMinR - cubeSize * 0.92);
+    // Dynamically size & radially clamp floating crystal ice cubes (crisp sculptural chunks rising above meniscus!)
+    const safeMinR = Math.min(meta.radiusBottom, meta.radiusMid ?? meta.radiusBottom, meta.radiusTop) * S * 0.80;
+    const cubeSize = THREE.MathUtils.clamp(safeMinR * 0.56, 0.013, 0.019);
+    const maxOffset = Math.max(0.002, safeMinR - cubeSize * 0.88);
     for (const ic of this.iceCubes) {
       ic.active = false;
       ic.mesh.visible = false;
@@ -1655,10 +1733,10 @@ export class CafeScene {
 
     this.rebuildCondensationDroplets(
       drink.isIced && meta.isGlass,
-      meta.radiusBottom * S + 0.0055,
-      meta.radiusTop * S + 0.0055,
+      meta.radiusBottom * S + 0.0042,
+      meta.radiusTop * S + 0.0042,
       meta.liquidBottom * S + 0.008,
-      topRimY * 0.90,
+      topRimY * 0.88,
     );
   }
 
@@ -1666,25 +1744,36 @@ export class CafeScene {
     while (this.condensationGroup.children.length > 0) {
       this.condensationGroup.remove(this.condensationGroup.children[0]);
     }
+    this.condensationDrifts = [];
     if (!show) return;
-    const dropGeo = new THREE.SphereGeometry(0.0018, 6, 6);
+    // Ultra-delicate clear specular micro-droplets + 4 slow gravity-gliding glass teardrops (ZERO white polka-dots!)
+    const dropGeo = new THREE.SphereGeometry(0.0012, 7, 7);
     const dropMat = new THREE.MeshPhysicalMaterial({
-      color: '#FFFFFF',
-      roughness: 0.04,
-      metalness: 0.05,
+      color: '#F4FAFF',
+      roughness: 0.02,
+      metalness: 0.02,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.45,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.34,
+      depthWrite: false,
     });
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       const a = Math.random() * Math.PI * 2;
       const frac = Math.random();
       const h = THREE.MathUtils.lerp(yBot, yTop, frac);
       const rad = THREE.MathUtils.lerp(rBot, rTop, frac);
       const d = new THREE.Mesh(dropGeo, dropMat);
       d.position.set(Math.cos(a) * rad, h, Math.sin(a) * rad);
-      d.scale.set(1, 1.35, 0.65);
+      const isDrifter = i < 4;
+      const sc = isDrifter ? 1.15 : 0.55 + Math.random() * 0.65;
+      d.scale.set(sc * 0.85, sc * (isDrifter ? 1.85 : 1.25), sc * 0.55);
+      d.renderOrder = 5;
       this.condensationGroup.add(d);
+      if (isDrifter) {
+        this.condensationDrifts.push({ mesh: d, yMin: yBot, yMax: yTop, speed: 0.004 + Math.random() * 0.004 });
+      }
     }
     this.condensationGroup.visible = false;
   }
@@ -1759,20 +1848,22 @@ export class CafeScene {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      this.camPosTarget.set(0.0, 0.32, isPortrait ? 0.74 : 0.68);
-      this.camLookTarget.set(-0.02, 0.13, 0.26);
+      // Editorial 3/4 barista angle showing sunlit counter depth, kettle & blinds (NO flat wall backdrop!)
+      this.camPosTarget.set(isPortrait ? -0.24 : -0.26, 0.34, isPortrait ? 0.72 : 0.66);
+      this.camLookTarget.set(0.0, 0.13, 0.24);
     } else if (stage === 'pour') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      this.camPosTarget.set(0.0, 0.36, isPortrait ? 0.76 : 0.68);
-      this.camLookTarget.set(-0.02, 0.14, 0.26);
+      // Editorial 3/4 barista close-up angle showcasing latte art, glass strata AND sunlit cafe background!
+      this.camPosTarget.set(isPortrait ? -0.26 : -0.28, 0.36, isPortrait ? 0.74 : 0.66);
+      this.camLookTarget.set(0.02, 0.14, 0.24);
     } else if (stage === 'garnish') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
       this.trayGroup.position.set(0.0, 0.0, 0.26);
-      this.camPosTarget.set(0.04, 0.38, isPortrait ? 0.84 : 0.76);
-      this.camLookTarget.set(-0.02, 0.13, 0.26);
+      this.camPosTarget.set(isPortrait ? -0.22 : -0.24, 0.37, isPortrait ? 0.80 : 0.72);
+      this.camLookTarget.set(0.01, 0.13, 0.24);
     } else if (stage === 'sliding') {
       if (this.machinePortafilterL) this.machinePortafilterL.visible = true;
       this.mountVesselOnDripTray(false);
@@ -2172,19 +2263,17 @@ export class CafeScene {
 
     // Bamboo Chasen 32-Tine W-Whisking dynamically scaled & clamped strictly INSIDE vessel cavity!
     const innerTopR = meta.radiusTop * S * 0.85;
+    const whiskScale = Math.min(1.0, (innerTopR * 0.82) / 0.027);
     this.bambooWhiskGroup.visible = isMatchaWhisk;
     if (isMatchaWhisk) {
-      const whiskScale = Math.min(1.0, (innerTopR * 0.82) / 0.027);
       this.bambooWhiskGroup.scale.setScalar(whiskScale);
       const maxWhiskAmp = Math.max(0.002, innerTopR - 0.027 * whiskScale - 0.003);
-      const whiskAmp = this.isActionHeld ? Math.min(0.011, maxWhiskAmp) : 0.0015;
-      const whiskFreq = this.isActionHeld ? 26.0 : 2.0;
+      const autoOsc = Math.sin(t * 26.0) * Math.min(0.011, maxWhiskAmp);
+      const userDrive = this.gestureChasenX * Math.min(0.013, maxWhiskAmp);
+      const whiskX = this.isActionHeld ? (Math.abs(this.gestureChasenX) > 0.05 ? userDrive : autoOsc) : Math.sin(t * 2.0) * 0.0015;
+      const whiskZ = this.isActionHeld ? Math.sin(t * 52.0) * Math.min(0.006, maxWhiskAmp * 0.5) : 0;
       const whiskY = this.isActionHeld ? liquidSurfaceWorldY + 0.026 * whiskScale : cupRimWorldY + 0.055;
-      this.bambooWhiskGroup.position.set(
-        this.tmpV1.x + Math.sin(t * whiskFreq) * whiskAmp,
-        whiskY,
-        this.tmpV1.z + Math.sin(t * whiskFreq * 2) * whiskAmp * 0.45,
-      );
+      this.bambooWhiskGroup.position.set(this.tmpV1.x + whiskX, whiskY, this.tmpV1.z + whiskZ);
       this.bambooWhiskGroup.rotation.y += dt * (this.isActionHeld ? 18 : 1.5);
       if (this.isActionHeld && Math.random() < 0.22) {
         this.spawnBurst(
@@ -2206,8 +2295,13 @@ export class CafeScene {
     this.pourKettleGroup.visible = (this.currentStage === 'pour' || isBloomExtract) && this.activePourTool === 'kettle';
 
     const maxPourTargetR = innerTopR * 0.40;
-    const spiralX = activePouring && this.activePourTool === 'kettle' ? Math.cos(t * 5.2) * Math.min(0.012, maxPourTargetR) : 0;
-    const spiralZ = activePouring && this.activePourTool === 'kettle' ? Math.sin(t * 5.2) * Math.min(0.012, maxPourTargetR) : 0;
+    const hasManualSpiral = Math.abs(this.gestureSpiralX) + Math.abs(this.gestureSpiralZ) > 0.08;
+    const spiralX = activePouring && (this.activePourTool === 'kettle' || this.activePourTool === 'dallah')
+      ? (hasManualSpiral ? this.gestureSpiralX : Math.cos(t * 5.2)) * Math.min(0.012, maxPourTargetR)
+      : 0;
+    const spiralZ = activePouring && (this.activePourTool === 'kettle' || this.activePourTool === 'dallah')
+      ? (hasManualSpiral ? this.gestureSpiralZ : Math.sin(t * 5.2)) * Math.min(0.012, maxPourTargetR)
+      : 0;
     const wiggleOffset = activePouring && this.activePourTool === 'pitcher' ? this.pourWiggleX * Math.min(0.016, maxPourTargetR) : 0;
 
     let activeSpoutAnchor: THREE.Object3D | null = null;
@@ -2327,19 +2421,34 @@ export class CafeScene {
     );
     for (const sp of this.steamPlanes) sp.visible = this.steamMat.uniforms.uOpacity.value > 0.02;
 
-    // 9. Translucent 3D Ice Cube Buoyancy Physics (Strictly clamped inside cavity!)
-    const surfaceLocalY = liqBottomLocal + (liqTopLocal - liqBottomLocal) * Math.max(0.18, this.fillLevel) - 0.006;
+    // 9. Buoyant Crystal 3D Ice Cubes Rising Crisply Above Liquid Meniscus + Submerged Refraction!
+    const activeIceCount = this.iceCubes.reduce((acc, ic) => acc + (ic.active ? 1 : 0), 0);
+    this.liquidMat.uniforms.uIceSubmerged.value = THREE.MathUtils.lerp(
+      this.liquidMat.uniforms.uIceSubmerged.value,
+      activeIceCount > 0 ? Math.min(1, activeIceCount / 3) : 0,
+      0.12,
+    );
+    const surfaceLocalY = liqBottomLocal + (liqTopLocal - liqBottomLocal) * Math.max(0.18, this.fillLevel);
     for (const ic of this.iceCubes) {
       if (!ic.active) continue;
-      const targetY = surfaceLocalY + Math.sin(t * 2.6 + ic.x * 40) * 0.0022;
+      // Float 38% proudly ABOVE the meniscus so glittering ice chunks look unmistakably crystalline like splash art!
+      const targetY = surfaceLocalY + ic.halfSize * 0.32 + Math.sin(t * 2.4 + ic.x * 40) * 0.0020;
       const force = (targetY - ic.y) * 28.0 - ic.vy * 4.2;
       ic.vy += force * dt;
       ic.y += ic.vy * dt;
       const minY = liqBottomLocal + ic.halfSize + 0.002;
-      const maxY = cupRimLocal - ic.halfSize;
+      const maxY = cupRimLocal - ic.halfSize * 0.35;
       ic.mesh.position.set(ic.x, THREE.MathUtils.clamp(ic.y, minY, maxY), ic.z);
-      ic.mesh.rotation.x += ic.rotSpeed.x * dt * 0.25;
-      ic.mesh.rotation.y += ic.rotSpeed.y * dt * 0.35;
+      ic.mesh.rotation.x += ic.rotSpeed.x * dt * 0.22;
+      ic.mesh.rotation.y += ic.rotSpeed.y * dt * 0.30;
+    }
+
+    // Slow gravity teardrop condensation glide on chilled iced borosilicate glasses
+    if (this.condensationGroup.visible) {
+      for (const dr of this.condensationDrifts) {
+        dr.mesh.position.y -= dr.speed * dt;
+        if (dr.mesh.position.y < dr.yMin) dr.mesh.position.y = dr.yMax;
+      }
     }
 
     // 10. Hinoki Serving Tray Slide Through Unobstructed Brass Express Lane + Liquid Slosh

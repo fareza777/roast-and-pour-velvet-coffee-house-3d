@@ -1,6 +1,7 @@
 import { BaristaAudio } from '../audio/BaristaAudio';
 import {
   ACHIEVEMENTS_CATALOG,
+  BAR_DECOR_CATALOG,
   DAILY_REWARDS_CATALOG,
   DRINKS_CATALOG,
   EQUIPMENT_CATALOG,
@@ -10,7 +11,7 @@ import {
   type DrinkRecipe,
   getEquipmentCost,
 } from '../data/gameCatalog';
-import { CafeScene, type BaristaStage } from '../engine/CafeScene';
+import { CafeScene, type BaristaStage, type LattePatternId } from '../engine/CafeScene';
 import {
   BaristaController,
   CUSTOM_NOTE_LABELS,
@@ -86,7 +87,9 @@ export class AppUI {
   private calloutStage = document.getElementById('callout-stage')!;
   private floatNumbers = document.getElementById('float-numbers-layer')!;
   private swipeCue = document.getElementById('swipe-serve-cue')!;
+  private lattePatternPicker = document.getElementById('latte-pattern-picker')!;
   private showcaseFab = document.getElementById('btn-open-showcase')!;
+  private sceneRootEl = document.getElementById('scene-root')!;
   private pressureWrap = document.getElementById('pressure-gauge-wrap')!;
   private pressureNeedle = document.getElementById('pressure-needle')!;
   private pressureNum = document.getElementById('pressure-bar-num')!;
@@ -114,7 +117,7 @@ export class AppUI {
   private toastStack = document.getElementById('toast-stack')!;
 
   private activeModal: ModalId | null = null;
-  private upgradesTab: 'gear' | 'roast_lab' = 'gear';
+  private upgradesTab: 'gear' | 'roast_lab' | 'decor' = 'gear';
   private menuCategoryFilter: DrinkCategory | 'all' = 'all';
   private onboardingStep = 0;
 
@@ -122,12 +125,13 @@ export class AppUI {
   private showcaseActive = false;
   private showcaseWasPreview = false;
 
-  // Swipe-to-Serve & Interactive Pitcher Wiggle Tracking
+  // Swipe-to-Serve, W-Whisk, Spiral Bloom & Interactive Pitcher Wiggle Tracking
   private swipeStartX = 0;
   private swipeStartT = 0;
   private swipeTracking = false;
   private pourTouchStartX = 0;
-  private pourWiggleTracking = false;
+  private pourTouchStartY = 0;
+  private gestureTracking = false;
 
   constructor(save: SaveManager, scene: CafeScene, audio: BaristaAudio, controller: BaristaController) {
     this.save = save;
@@ -162,19 +166,21 @@ export class AppUI {
   private bindEvents(): void {
     const sceneRoot = document.getElementById('scene-root')!;
 
-    // Hold Button (1-finger press & release + gentle horizontal wiggle while pouring!)
+    // Hold Button (1-finger press & release + live W-Whisk / Spiral Bloom / Latte Art wiggle!)
     this.actionBtn.addEventListener('pointerdown', (e) => {
       if (this.activeModal || this.showcaseActive) return;
       e.preventDefault();
       this.actionBtn.classList.add('pressed');
-      if (this.controller.getStage() === 'pour') {
-        this.pourWiggleTracking = true;
+      const st = this.controller.getStage();
+      if (st === 'pour' || st === 'extract') {
+        this.gestureTracking = true;
         this.pourTouchStartX = e.clientX;
+        this.pourTouchStartY = e.clientY;
       }
       this.controller.setHold(true);
     });
 
-    // Direct 3D Counter Interaction: Hold for Grind/Brew/Steam/Pour (+ wiggle) OR Swipe Right on Stage 4!
+    // Direct 3D Counter Interaction: Hold + W-Whisk / Spiral Bloom / Wiggle OR Swipe Right on Stage 4!
     sceneRoot.addEventListener('pointerdown', (e) => {
       if (this.activeModal || this.showcaseActive) return;
       e.preventDefault();
@@ -184,9 +190,11 @@ export class AppUI {
         this.swipeStartT = performance.now();
       } else {
         this.actionBtn.classList.add('pressed');
-        if (this.controller.getStage() === 'pour') {
-          this.pourWiggleTracking = true;
+        const st = this.controller.getStage();
+        if (st === 'pour' || st === 'extract') {
+          this.gestureTracking = true;
           this.pourTouchStartX = e.clientX;
+          this.pourTouchStartY = e.clientY;
         }
         this.controller.setHold(true);
       }
@@ -194,11 +202,19 @@ export class AppUI {
 
     window.addEventListener('pointermove', (e) => {
       if (this.activeModal || this.showcaseActive) return;
-      if (this.pourWiggleTracking && this.controller.getStage() === 'pour') {
-        const normX = Math.max(-1, Math.min(1, (e.clientX - this.pourTouchStartX) / 85));
-        this.controller.setPourWiggle(normX);
+      const st = this.controller.getStage();
+      if (this.gestureTracking) {
+        const normX = Math.max(-1, Math.min(1, (e.clientX - this.pourTouchStartX) / 80));
+        const normY = Math.max(-1, Math.min(1, (e.clientY - this.pourTouchStartY) / 80));
+        if (st === 'pour') {
+          this.controller.setPourWiggle(normX);
+        } else if (st === 'extract') {
+          const cat = this.controller.getActiveDrink().category;
+          if (cat === 'matcha_tea') this.controller.setMatchaWhiskGesture(normX);
+          else if (cat === 'arabic_spiced' || cat === 'cold_brew') this.controller.setSpiralBloomGesture(normX, normY);
+        }
       }
-      if (this.swipeTracking && this.controller.getStage() === 'garnish') {
+      if (this.swipeTracking && st === 'garnish') {
         const dx = e.clientX - this.swipeStartX;
         if (dx > 52) {
           this.swipeTracking = false;
@@ -210,7 +226,7 @@ export class AppUI {
     });
 
     const releaseHold = (e?: PointerEvent) => {
-      this.pourWiggleTracking = false;
+      this.gestureTracking = false;
       if (this.swipeTracking && this.controller.getStage() === 'garnish') {
         const dx = e ? e.clientX - this.swipeStartX : 0;
         this.swipeTracking = false;
@@ -226,6 +242,21 @@ export class AppUI {
     };
     window.addEventListener('pointerup', releaseHold);
     window.addEventListener('pointercancel', () => releaseHold());
+
+    // Halal Botanical Latte Art Pattern Selector (Stage 3 Pour)
+    this.lattePatternPicker.querySelectorAll<HTMLButtonElement>('[data-pattern]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pat = btn.dataset.pattern as LattePatternId;
+        this.save.data.selectedLattePattern = pat;
+        this.save.scheduleSave();
+        this.scene.setLatteArtPattern(pat);
+        this.audio.unlock();
+        this.audio.playCeramicClink(0.6);
+        this.syncLattePatternChips();
+      });
+    });
+    this.syncLattePatternChips();
 
     // Quick Header Actions
     document.getElementById('btn-quick-theme')!.addEventListener('click', () => {
@@ -305,6 +336,13 @@ export class AppUI {
     });
   }
 
+  private syncLattePatternChips(): void {
+    const cur = this.save.data.selectedLattePattern;
+    this.lattePatternPicker.querySelectorAll<HTMLButtonElement>('[data-pattern]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.pattern === cur);
+    });
+  }
+
   // ---- 360° Barista Showcase Mode ----
   public enterShowcaseMode(previewDrink?: DrinkRecipe): void {
     const drink = previewDrink ?? this.controller.getActiveDrink();
@@ -314,6 +352,7 @@ export class AppUI {
     this.modalBackdrop.classList.add('hidden');
     this.controller.setPaused(true);
     this.hudRoot.classList.add('hud-hidden');
+    this.sceneRootEl.classList.add('focus-bokeh');
     this.showcaseOverlay.classList.remove('hidden');
     this.showcaseDrinkTitle.textContent = drink.name;
     this.showcaseDrinkSub.textContent = `${this.save.getCurrentVenue().name} · ${drink.isIced ? 'Crystal Iced' : 'Velvet Microfoam'} · ${drink.garnishLabel}`;
@@ -324,6 +363,7 @@ export class AppUI {
     if (!this.showcaseActive) return;
     this.showcaseActive = false;
     this.showcaseOverlay.classList.add('hidden');
+    this.sceneRootEl.classList.remove('focus-bokeh');
     this.hudRoot.classList.remove('hud-hidden');
     this.scene.setShowcaseMode(false);
     if (this.showcaseWasPreview) {
@@ -353,20 +393,24 @@ export class AppUI {
       this.orderCustomNote.classList.add('hidden');
     }
 
-    const vipMult = active.isVipGold ? 2.0 : 1.0;
+    const eventMult = active.isMasterSeal ? 2.25 : active.isVipGold ? 1.75 : 1.0;
     const roastLab = this.save.getRoastLabBonusFor(drink.category, drink.roast);
     const est = this.save.computeCupPayout(
       drink.basePrice,
       drink.roast,
-      1.25,
+      1.20,
       this.controller.getFlowMultiplier(),
-      vipMult * roastLab.profitMult,
+      eventMult * roastLab.profitMult,
+      drink.id,
     );
     this.orderPriceEst.textContent = formatNum(est);
     this.orderShiftCount.textContent = `Cup ${shiftCup}/5`;
 
     this.orderTicket.classList.toggle('vip-gold', active.isVipGold);
-    this.orderVipRibbon.classList.toggle('hidden', !active.isVipGold);
+    this.orderTicket.classList.toggle('master-seal', active.isMasterSeal);
+    this.orderVipRibbon.classList.toggle('hidden', !active.isVipGold && !active.isMasterSeal);
+    this.orderVipRibbon.classList.toggle('seal-ribbon', active.isMasterSeal);
+    this.orderVipRibbon.textContent = active.isMasterSeal ? 'MASTER SEAL ★★★' : 'VIP GOLD';
     this.orderVipTrack.classList.toggle('hidden', !active.isVipGold);
 
     this.orderTicket.classList.remove('pop');
@@ -376,9 +420,21 @@ export class AppUI {
     this.queuedTicketsCol.innerHTML = queue
       .map((item, idx) => {
         if (idx === activeIndex) return '';
-        const tag = item.isVipGold ? 'VIP 2x' : item.customNote ? '★ NOTE' : item.drink.isIced ? 'ICED' : 'NEXT';
+        const isChain = this.controller.isTicketDialInSynergy(item.drink);
+        const tag = item.isMasterSeal
+          ? 'SEAL ★'
+          : item.isVipGold
+            ? 'VIP'
+            : isChain
+              ? '⚡ CHAIN'
+              : item.customNote
+                ? '★ NOTE'
+                : item.drink.isIced
+                  ? 'ICED'
+                  : 'NEXT';
+        const cls = `${item.isMasterSeal ? 'master-seal' : item.isVipGold ? 'vip-gold' : ''} ${isChain ? 'dial-in' : ''}`;
         return `
-          <button type="button" class="mini-ticket-btn ${item.isVipGold ? 'vip-gold' : ''}" data-ticket-idx="${idx}" title="Switch to ${item.drink.name}">
+          <button type="button" class="mini-ticket-btn ${cls}" data-ticket-idx="${idx}" title="Switch to ${item.drink.name}">
             <img src="${item.drink.iconPath}" alt="${item.drink.name}" />
             <span class="mini-ticket-tag">${tag}</span>
           </button>
@@ -411,54 +467,80 @@ export class AppUI {
     });
 
     const showGauge = stage === 'extract' && (drink.category === 'espresso' || drink.category === 'signature');
+    const isHotLattePour = stage === 'pour' && !drink.isIced && (drink.category === 'espresso' || drink.category === 'signature');
     this.pressureWrap.classList.toggle('hidden', !showGauge);
     this.steamThermoWrap.classList.toggle('hidden', stage !== 'steam');
     this.stageSweetZone.classList.toggle('hidden', stage !== 'extract' && stage !== 'steam' && stage !== 'pour');
     this.swipeCue.classList.toggle('hidden', stage !== 'garnish');
     this.showcaseFab.classList.toggle('hidden', stage !== 'garnish');
+    this.lattePatternPicker.classList.toggle('hidden', !isHotLattePour);
+    this.sceneRootEl.classList.toggle('focus-bokeh', stage === 'pour' || stage === 'garnish' || this.showcaseActive);
 
     this.actionBtn.classList.remove('style-brass', 'style-ceramic', 'style-matcha');
     if (stage === 'grind') {
       this.actionBtn.classList.add('style-ceramic');
-      this.actionTitle.textContent = drink.category === 'matcha_tea' ? 'HOLD TO SIFT MATCHA' : 'HOLD TO GRIND & TAMP';
-      this.actionHint.textContent = `Fresh ${drink.roast} roast into brass portafilter`;
+      if (drink.category === 'matcha_tea') {
+        this.actionTitle.textContent = 'HOLD TO SIFT MATCHA';
+        this.actionHint.textContent = 'Sift shade-grown Uji ceremonial matcha into stoneware bowl';
+      } else if (drink.category === 'arabic_spiced') {
+        this.actionTitle.textContent = 'HOLD TO PREPARE QAHWA';
+        this.actionHint.textContent = `Measure aromatic ${drink.roast} cardamom beans for brass dallah`;
+      } else if (drink.category === 'cold_brew') {
+        this.actionTitle.textContent = 'HOLD TO GRIND COARSE';
+        this.actionHint.textContent = `Coarse-grind ${drink.roast} single-origin beans for glass carafe`;
+      } else {
+        this.actionTitle.textContent = 'HOLD TO GRIND & TAMP';
+        this.actionHint.textContent = `Fresh ${drink.roast} roast into brass portafilter`;
+      }
     } else if (stage === 'extract') {
       if (drink.category === 'matcha_tea') {
         this.actionBtn.classList.add('style-matcha');
-        this.actionTitle.textContent = 'HOLD TO BAMBOO WHISK!';
-        this.actionHint.textContent = 'Whip emerald jade microfoam into the green zone';
+        this.actionTitle.textContent = 'HOLD & SWIPE ←→ TO W-WHISK!';
+        this.actionHint.textContent = 'Whip bamboo chasen left-right into emerald jade microfoam';
       } else if (drink.category === 'arabic_spiced' || drink.category === 'cold_brew') {
         this.actionBtn.classList.add('style-brass');
-        this.actionTitle.textContent = 'HOLD FOR SPIRAL BLOOM';
-        this.actionHint.textContent = 'Release in the golden bloom zone for peak aroma';
+        this.actionTitle.textContent = 'HOLD & SWIRL ○ SPIRAL BLOOM';
+        this.actionHint.textContent = 'Trace slow circles & release in golden bloom zone (+12%)';
       } else {
         this.actionBtn.classList.add('style-brass');
         this.actionTitle.textContent = customNote === 'bullseye_9bar' ? '★ TARGET 9.0 BAR BULLSEYE!' : 'HOLD LEVER · RELEASE AT 9 BAR';
-        this.actionHint.textContent = '8.8–9.2 bar triggers Bullseye Zoom (+20% Mastery!)';
+        this.actionHint.textContent = '8.8–9.2 bar triggers Bullseye Zoom (avoid >11 bar!)';
       }
     } else if (stage === 'steam') {
       this.actionBtn.classList.add('style-ceramic');
       this.actionTitle.textContent = 'HOLD TO STEAM MILK (60–65°C)';
-      this.actionHint.textContent = 'Release in emerald zone for +15% Silky Microfoam';
+      this.actionHint.textContent = 'Release in emerald zone (+14% Silk · avoid >74°C scald!)';
     } else if (stage === 'ice') {
       this.actionBtn.classList.add('style-ceramic');
       const noteTag = customNote === 'light_ice' ? '★ LIGHT ICE' : customNote === 'extra_ice' ? '★ EXTRA ICE' : 'CRYSTAL ICE';
       this.actionTitle.textContent = `TAP TO DROP ${noteTag} (${iceDroppedCount}/${iceTargetCount})`;
       this.actionHint.textContent = `Drop ${iceTargetCount} crystal cube${iceTargetCount > 1 ? 's' : ''} with physical splash`;
     } else if (stage === 'pour') {
-      this.actionBtn.classList.add(drink.category === 'matcha_tea' ? 'style-matcha' : 'style-ceramic');
-      this.actionTitle.textContent = drink.isIced ? 'HOLD TO LAYER OVER ICE' : 'HOLD & WIGGLE ←→ FOR ROSETTA';
-      this.actionHint.textContent = drink.isIced
-        ? 'Release inside the golden rim zone for crisp strata'
-        : 'Gently sway finger left-right for +10% Artisan Art!';
+      this.actionBtn.classList.add(drink.category === 'matcha_tea' ? 'style-matcha' : drink.category === 'arabic_spiced' ? 'style-brass' : 'style-ceramic');
+      if (drink.isIced) {
+        this.actionTitle.textContent = 'HOLD TO LAYER OVER ICE';
+        this.actionHint.textContent = 'Release inside golden rim zone for crisp borosilicate strata';
+      } else if (drink.category === 'arabic_spiced') {
+        this.actionTitle.textContent = 'HOLD TO POUR GOLDEN QAHWA';
+        this.actionHint.textContent = 'Pour spiced Arabic coffee smoothly from hammered dallah';
+      } else if (drink.category === 'cold_brew') {
+        this.actionTitle.textContent = 'HOLD TO POUR RESERVE BREW';
+        this.actionHint.textContent = 'Release inside golden zone for clean clarity';
+      } else if (drink.category === 'matcha_tea') {
+        this.actionTitle.textContent = 'HOLD TO LAYER CEREMONIAL MILK';
+        this.actionHint.textContent = 'Fold silky microfoam smoothly into whisked jade matcha';
+      } else {
+        this.actionTitle.textContent = 'HOLD & WIGGLE ←→ FOR LATTE ART';
+        this.actionHint.textContent = 'Pick botanical motif above & sway left-right (+12% Craft!)';
+      }
     } else if (stage === 'garnish') {
       this.actionBtn.classList.add('style-matcha');
       if (customNote === 'double_garnish' && garnishTaps === 0) {
         this.actionTitle.textContent = '★ TAP FOR 1st SPICE LAYER';
-        this.actionHint.textContent = `Pre-dust ${drink.garnishLabel}, then swipe right (+25%!)`;
+        this.actionHint.textContent = `Pre-dust ${drink.garnishLabel}, then swipe right (+20%!)`;
       } else {
         this.actionTitle.textContent = 'SWIPE TRAY → OR DUST GARNISH';
-        this.actionHint.textContent = `${drink.garnishLabel} · Swipe right (+15%) or 📷 360° Showcase`;
+        this.actionHint.textContent = `${drink.garnishLabel} · Swipe right (+14%) or 📷 360° Showcase`;
       }
     } else {
       this.actionBtn.classList.add('style-brass');
@@ -527,28 +609,35 @@ export class AppUI {
     tag.className = 'float-coin-tag';
     const starStr = '★'.repeat(ev.stars) + '☆'.repeat(3 - ev.stars);
     const pills: string[] = [];
-    if (ev.morningRushBonusCoins > 0) pills.push('RUSH CHAMPION!');
-    else if (ev.wasVipGold) pills.push('VIP 2x');
-    if (ev.bullseyeHit) pills.push('9.0 BAR');
-    if (ev.noteFulfilled) pills.push('NOTE +25%');
-    if (ev.artisanRosetta) pills.push('ROSETTA');
-    if (ev.silkySteam) pills.push('SILKY STEAM');
-    if (ev.silkyGlide) pills.push('SILKY GLIDE');
-    const subLine = pills.slice(0, 2).join(' · ') || (ev.stars === 3 ? 'MASTER CRAFT' : 'FRESH BREW');
+    if (ev.masterSealWon) pills.push('MASTER SEAL ★★★');
+    else if (ev.morningRushBonusCoins > 0) pills.push('RUSH CHAMPION!');
+    else if (ev.wasVipGold) pills.push('VIP');
+    if (ev.bullseyeHit) pills.push('9.0 BAR ✓');
+    if (ev.dialInChain) pills.push('CHAIN +15%');
+    if (ev.noteFulfilled) pills.push('NOTE ✓');
+    if (ev.artisanRosetta) pills.push('ART ✓');
+    if (ev.spiralBloomBonus) pills.push('SPIRAL ✓');
+    if (ev.silkySteam) pills.push('SILK ✓');
+    if (ev.silkyGlide) pills.push('GLIDE ✓');
+    const subLine = pills.slice(0, 3).join(' · ') || (ev.stars === 3 ? 'MASTER CRAFT' : 'FRESH BREW');
     tag.innerHTML = `
       <div class="float-coin-stars">${starStr}</div>
       <div class="float-coin-main"><img src="./assets/icons/gear_12.png" alt="" /><span>+${formatNum(ev.coinsEarned)}</span></div>
       <div class="float-coin-sub">${subLine}</div>
     `;
     this.floatNumbers.appendChild(tag);
-    window.setTimeout(() => tag.remove(), 1550);
+    window.setTimeout(() => tag.remove(), 1800);
 
-    if (ev.completedContract) {
+    if (ev.masterSealWon) {
+      this.toast(`Master Taster Seal Earned! (${this.save.data.masterSealsEarned} Total · 2x Recipe Mastery)`);
+    } else if (ev.masteryPromoted) {
+      this.toast(`${ev.drink.name} reached ${ev.masteryPromoted} Mastery!`);
+    } else if (ev.completedContract) {
       this.toast(`Daily Contract Complete: ${ev.completedContract.title}! Claim in Rewards.`);
     } else if (ev.leveledUp) {
       this.toast(`Barista Level ${this.save.data.baristaLevel}! New specialty recipes unlocked!`);
     } else if (ev.noteFulfilled) {
-      this.toast('Custom Barista Order Note fulfilled! +25% Tip & +1 Flow Streak');
+      this.toast('Custom Barista Order Note fulfilled! +20% Tip & +1 Flow Streak');
     }
 
     const claimables = this.save.getClaimableAchievements();
@@ -569,7 +658,7 @@ export class AppUI {
     const rush = this.controller.getMorningRushState();
     this.morningRushBanner.classList.toggle('hidden', !rush.active);
     if (rush.active) {
-      this.morningRushText.textContent = `☀ MORNING RUSH · +50% TIPS · ${rush.cups}/${rush.goal} CUPS · ${rush.remainSec}s`;
+      this.morningRushText.textContent = `☀ MORNING RUSH · +35% TIPS · ${rush.cups}/${rush.goal} CUPS · ${rush.remainSec}s`;
     }
     const surgeSec = this.controller.getAromaSurgeRemainSec();
     const mult = this.controller.getFlowMultiplier();
@@ -681,13 +770,19 @@ export class AppUI {
   }
 
   private renderUpgradesModal(): void {
-    this.modalTitle.textContent = this.upgradesTab === 'gear' ? 'Barista Gear & Upgrades' : 'Single-Origin Roast Lab';
+    this.modalTitle.textContent =
+      this.upgradesTab === 'gear'
+        ? 'Barista Gear & Upgrades'
+        : this.upgradesTab === 'roast_lab'
+          ? 'Single-Origin Roast Lab'
+          : 'Bar Architecture & Decor';
     const d = this.save.data;
 
     const tabBar = `
-      <div class="modal-seg-tabs">
-        <button type="button" class="modal-seg-btn ${this.upgradesTab === 'gear' ? 'active' : ''}" data-utab="gear">Barista Gear</button>
+      <div class="modal-seg-tabs cols-3">
+        <button type="button" class="modal-seg-btn ${this.upgradesTab === 'gear' ? 'active' : ''}" data-utab="gear">Gear</button>
         <button type="button" class="modal-seg-btn ${this.upgradesTab === 'roast_lab' ? 'active' : ''}" data-utab="roast_lab">Roast Lab</button>
+        <button type="button" class="modal-seg-btn ${this.upgradesTab === 'decor' ? 'active' : ''}" data-utab="decor">Bar Decor</button>
       </div>
     `;
 
@@ -751,7 +846,7 @@ export class AppUI {
           }
         }
       });
-    } else {
+    } else if (this.upgradesTab === 'roast_lab') {
       // Single-Origin Halal Roast Lab Tab
       const activeLot = this.save.getActiveRoastLabBean();
       const remainSec = this.save.getRoastLabRemainSec();
@@ -822,12 +917,62 @@ export class AppUI {
           }
         });
       });
+    } else {
+      // AAA v2.0.0 Bar Decor Customization Shop (Real-time 3D Countertop & Ceramic Glaze!)
+      const renderDecorSection = (slot: 'counter' | 'ceramic', heading: string) => {
+        const items = BAR_DECOR_CATALOG.filter((x) => x.slot === slot);
+        const equippedId = slot === 'counter' ? d.equippedCounterDecor : d.equippedCeramicDecor;
+        return `
+          <h3 style="font-family:Georgia,serif;font-size:14px;margin-top:2px;">${heading}</h3>
+          ${items.map((item) => {
+            const owned = d.ownedDecorIds.includes(item.id);
+            const active = equippedId === item.id;
+            const canBuy = !owned && d.coins >= item.costCoins;
+            const btnLabel = active ? 'ACTIVE' : owned ? 'EQUIP' : formatNum(item.costCoins);
+            const btnCls = active ? 'matcha' : owned ? 'ceramic' : canBuy ? 'brass' : 'ceramic';
+            return `
+              <div class="kraft-card">
+                <img class="kraft-card-icon" src="${item.iconPath}" alt="${item.name}" />
+                <div class="kraft-card-info">
+                  <div class="kraft-card-title"><span class="decor-swatch" style="background:${item.hexColor};"></span>${item.name}</div>
+                  <div class="kraft-card-desc">${item.subtitle}</div>
+                </div>
+                <button class="pill-btn ${btnCls}" data-decor-id="${item.id}" ${active || (!owned && !canBuy) ? 'disabled' : ''}>${btnLabel}</button>
+              </div>
+            `;
+          }).join('')}
+        `;
+      };
+
+      this.modalBody.innerHTML = `
+        ${tabBar}
+        <p class="justified-text" style="font-size:12.5px;">
+          Personalize your 3D specialty coffee bar with architectural timber or stone counters and handmade Japanese kiln glazes. Changes apply live to your counter and shelf vessels immediately.
+        </p>
+        ${renderDecorSection('counter', 'Countertop Finishes')}
+        ${renderDecorSection('ceramic', 'Ceramic Kiln Glazes')}
+      `;
+
+      this.modalBody.querySelectorAll<HTMLButtonElement>('[data-decor-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.save.buyOrEquipDecor(btn.dataset.decorId!);
+          if (res.ok) {
+            const dec = this.save.getEquippedDecorHexes();
+            this.scene.applyBarDecor(dec.counterHex, dec.ceramicHex);
+            this.scene.applyVenueStyle(this.save.getCurrentVenue());
+            this.audio.playCoinTap(res.bought ? 4 : 1);
+            HapticsService.success();
+            this.toast(res.bought ? `Unlocked & applied ${res.name}!` : `Applied ${res.name} to bar!`);
+            this.renderUpgradesModal();
+          }
+        });
+      });
     }
 
     this.modalBody.querySelectorAll<HTMLButtonElement>('[data-utab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.audio.playCeramicClink(0.65);
-        this.upgradesTab = btn.dataset.utab as 'gear' | 'roast_lab';
+        this.upgradesTab = btn.dataset.utab as 'gear' | 'roast_lab' | 'decor';
         this.renderUpgradesModal();
       });
     });
@@ -860,6 +1005,11 @@ export class AppUI {
       <div class="drinks-grid">
         ${list.map((dr) => {
           const isUnlocked = unlockedSet.has(dr.id);
+          const m = this.save.getRecipeMastery(dr.id);
+          const mCls = m.rank === 'Velvet Master' ? 'velvet' : m.rank.toLowerCase();
+          const masteryBadge = isUnlocked && m.rank !== 'None'
+            ? `<div class="mastery-pill ${mCls}">${m.rank} · ${m.count}</div>`
+            : '';
           return `
             <div class="drink-tile ${isUnlocked ? '' : 'locked'}" data-drink-id="${dr.id}">
               <img src="${dr.iconPath}" alt="${dr.name}" loading="lazy" />
@@ -867,6 +1017,7 @@ export class AppUI {
               <div class="drink-tile-meta">
                 ${isUnlocked ? `${dr.isIced ? 'Iced' : 'Hot'} · Base ${dr.basePrice}` : `Lv.${dr.unlockLevel} · Venue ${dr.unlockVenue + 1}`}
               </div>
+              ${masteryBadge}
             </div>
           `;
         }).join('')}
@@ -979,6 +1130,7 @@ export class AppUI {
         if (res.changed) {
           const venue = VENUES_CATALOG[idx];
           this.scene.applyVenueStyle(venue);
+          this.audio.setVenueAmbience(idx);
           this.audio.playCoinTap(4);
           HapticsService.success();
           this.toast(res.newlyUnlocked ? `Expanded to ${venue.name} (${venue.incomeMultiplier}x)!` : `Switched bar to ${venue.name}`);

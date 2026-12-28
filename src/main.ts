@@ -84,8 +84,12 @@ async function bootstrap(): Promise<void> {
 
   await runDualSplashSequence(modelsPromise);
 
+  const decor = save.getEquippedDecorHexes();
+  scene.applyBarDecor(decor.counterHex, decor.ceramicHex);
   scene.applyVenueStyle(save.getCurrentVenue());
   scene.syncEquipmentVisuals(save.data.equipmentLevels);
+  scene.setLatteArtPattern(save.data.selectedLattePattern);
+  audio.setVenueAmbience(save.getCurrentVenue().index);
   ui.showHud();
   controller.start();
 

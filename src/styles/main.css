@@ -282,9 +282,9 @@ html[data-theme='dark'] .hud-lv {
 .order-ticket {
   pointer-events: auto;
   position: relative;
-  width: 164px;
-  min-height: 102px;
-  padding: 20px 10px 8px;
+  width: 168px;
+  min-height: 106px;
+  padding: 23px 10px 8px;
   background-image: url('/assets/gui/ticket_order.png');
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -297,11 +297,15 @@ html[data-theme='dark'] .hud-lv {
   filter: drop-shadow(0 0 12px rgba(240, 188, 66, 0.72));
 }
 
+.order-ticket.master-seal {
+  filter: drop-shadow(0 0 14px rgba(176, 46, 36, 0.65));
+}
+
 .order-vip-ribbon {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  font-size: 8px;
+  top: 5px;
+  right: 7px;
+  font-size: 7.6px;
   font-weight: 900;
   letter-spacing: 0.05em;
   padding: 2px 6px;
@@ -309,6 +313,13 @@ html[data-theme='dark'] .hud-lv {
   background: linear-gradient(135deg, #f8d878, #c7881d);
   color: #2c1705;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+}
+
+.order-vip-ribbon.seal-ribbon {
+  background: linear-gradient(135deg, #b83226, #7a1c14);
+  color: #fff3d6;
+  border: 1px solid #f0c96b;
 }
 
 .vip-timer-track {
@@ -357,6 +368,17 @@ html[data-theme='dark'] .hud-lv {
   border-color: #e4aa32;
   background: linear-gradient(155deg, #fff7dd, #f3d27d);
   box-shadow: 0 0 12px rgba(236, 178, 52, 0.6);
+}
+
+.mini-ticket-btn.master-seal {
+  border-color: #b83226;
+  background: linear-gradient(155deg, #fff2e6, #f0c9b8);
+  box-shadow: 0 0 10px rgba(184, 50, 38, 0.45);
+}
+
+.mini-ticket-btn.dial-in {
+  border-color: #3d8a42;
+  box-shadow: 0 0 8px rgba(61, 138, 66, 0.45);
 }
 
 .mini-ticket-btn img {
@@ -588,7 +610,7 @@ html[data-theme='dark'] .hud-lv {
    ========================================================================== */
 .callout-stage {
   position: fixed;
-  top: 23%;
+  top: 20%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 22;
@@ -624,7 +646,7 @@ html[data-theme='dark'] .hud-lv {
 .float-coin-tag {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 56%;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
@@ -638,7 +660,7 @@ html[data-theme='dark'] .hud-lv {
   font-weight: 800;
   font-size: 18px;
   box-shadow: 0 6px 16px rgba(45, 31, 22, 0.3);
-  animation: floatCoinUp 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: floatCoinUp 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .float-coin-tag img {
@@ -647,9 +669,10 @@ html[data-theme='dark'] .hud-lv {
 }
 
 @keyframes floatCoinUp {
-  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.75); }
-  20% { opacity: 1; transform: translate(-50%, -18px) scale(1.08); }
-  100% { opacity: 0; transform: translate(-50%, -95px) scale(0.95); }
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.78); }
+  14% { opacity: 1; transform: translate(-50%, -6px) scale(1.06); }
+  76% { opacity: 1; transform: translate(-50%, -32px) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -78px) scale(0.95); }
 }
 
 /* Nano Banana Brushed-Brass Espresso Pressure Gauge — safely positioned below VIP Rush pill */
@@ -1541,13 +1564,14 @@ html[data-theme='dark'] .drink-tile {
 .order-note-pill {
   display: inline-block;
   margin-top: 3px;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 6px;
   background: linear-gradient(135deg, #2c6233, #488e43);
   color: #fff9ec;
-  font-size: 8.5px;
+  font-size: 7.8px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
   box-shadow: 0 2px 4px rgba(44, 98, 51, 0.25);
 }
 
@@ -1836,6 +1860,120 @@ html[data-theme='dark'] .showcase-kicker {
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #2c6233;
+}
+
+/* ==========================================================================
+   v2.0.0 AAA POLISH:
+   Custom Artisanal Scrollbar, Latte Pattern Picker, Recipe Mastery & Optical Focus
+   ========================================================================== */
+.modal-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 138, 56, 0.45) transparent;
+}
+
+.modal-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+  background: rgba(185, 138, 56, 0.45);
+  border-radius: 99px;
+}
+
+.modal-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(185, 138, 56, 0.72);
+}
+
+.modal-seg-tabs.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.modal-seg-tabs.cols-3 .modal-seg-btn {
+  padding: 7px 6px;
+  font-size: 11.5px;
+}
+
+/* Halal Botanical Latte Art Pattern Selector (Stage 3 Hot Milk Lattes) */
+.latte-pattern-picker {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--ad-banner-height) + 208px);
+  transform: translateX(-50%);
+  z-index: 18;
+  pointer-events: auto;
+  display: flex;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 99px;
+  background: var(--glass-hud);
+  border: 1.5px solid var(--border-brass);
+  box-shadow: 0 6px 18px rgba(35, 22, 10, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.pattern-chip {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 99px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.pattern-chip.active {
+  background: linear-gradient(135deg, #f2cf7e, #c89130);
+  color: #2b1806;
+  border-color: #946214;
+  box-shadow: 0 2px 6px rgba(168, 118, 34, 0.35);
+}
+
+/* Soft Optical Edge Focus Vignette during Close-Up Pour & 360° Showcase */
+#scene-root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0) 48%, rgba(28, 20, 12, 0.22) 100%);
+}
+
+#scene-root.focus-bokeh::after {
+  opacity: 1;
+}
+
+/* Recipe Mastery Rank Pills in Menu 52 */
+.mastery-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mastery-pill.bronze { background: rgba(168, 106, 56, 0.2); color: #7c4518; }
+.mastery-pill.silver { background: rgba(120, 134, 148, 0.22); color: #445364; }
+.mastery-pill.gold { background: rgba(224, 174, 52, 0.28); color: #7c5406; }
+.mastery-pill.velvet { background: linear-gradient(135deg, #2c6233, #488e43); color: #fff6e0; }
+
+.decor-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(45, 31, 22, 0.35);
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
 }
 
 
